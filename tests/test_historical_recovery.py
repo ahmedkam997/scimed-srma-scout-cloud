@@ -82,3 +82,67 @@ def test_selection_skips_existing_id_and_attempts_next_valid_checkpoint():
     seed,checkpoint,plan=select_recovery(DiscoveryJob("NEW","Cardiology","ALL"),Store(),{"C"})
     assert seed["candidate_id"]=="D" and checkpoint is not None
     assert plan["status"]=="SELECTED"
+
+
+def test_real_checkpoint_reused_inside_worker_without_rebinding_old_approval(tmp_path,monkeypatch):
+    from dataclasses import asdict
+    from scimed_scout.cloud import rct_worker as w
+    from scimed_scout.cloud.checkpoints import audit_snapshot
+    from scimed_scout.storage import SQLiteLedger,ProjectRecord,CandidateRecord,SearchLogRecord
+    from scimed_scout.domain import CandidateStatus,SourceStatus
+    from scimed_scout.discovery.models import DiscoveryCandidateResult,DiscoveryEvidenceSnapshot
+    from scimed_scout.verification.coverage import VerificationCoverage
+    from scimed_scout.discovery.scientific_verification_v2 import TrustedDirectory
+
+    report,a=example()
+    raw=a["candidate"]
+    raw["status"]=CandidateStatus.PROVISIONAL_BACKUP
+    raw["metadata"]["discovery_gate_inputs"]={"score":80}
+    raw["metadata"]["rct_first_final_audit"]={"family_leads":8,"joint_comparison_pico_family_leads":7}
+    with SQLiteLedger(tmp_path/"previous.sqlite") as ledger:
+        c=CandidateRecord(**raw)
+        ledger.upsert_project(ProjectRecord("OLD","Cardiology","EFFECTIVENESS"));ledger.upsert_candidate(c)
+        ledger.upsert_external_evidence("C","PRIMARY_STUDY","123",source="PubMed",title="Synthetic report",payload={"url":"https://pubmed.ncbi.nlm.nih.gov/123/"})
+        ledger.append_search_log(SearchLogRecord("OLD","C","PubMed","unchanged query",SourceStatus.SEARCHED_POSITIVE,1))
+        previous=DiscoveryCandidateResult("C",7,VerificationCoverage({},()),
+            DiscoveryEvidenceSnapshot(7,7,1,("PubMed",),pico_audit={"pico_design_family_leads":7}),
+            ["competing published reviews are not fully assessed"],"PROVISIONAL",CandidateStatus.PROVISIONAL_BACKUP)
+        # Serialize like the production checkpoint store.
+        import json
+        checkpoint=json.loads(json.dumps(audit_snapshot(ledger,previous),default=str))
+    class Store:
+        def __init__(self):self.steps={}
+        def ensure_active(self,i):assert i=="NEW"
+        def recent_completed_jobs(self,**kw):return []
+        def recent_recovery_reports(self,j):return [report]
+        def load_owner_recovery_checkpoint(self,j,source,key):
+            assert (j.id,source,key)==("NEW","OLD",w.AUDIT+"C")
+            return checkpoint
+        def load_step(self,i,k):return self.steps.get(k)
+        def save_step(self,i,k,v):assert i=="NEW";self.steps[k]=v
+        def update_job(self,*a,**kw):pass
+    store=Store();calls=[]
+    class Engine:
+        def __init__(self,ledger,*a,**kw):self.ledger=ledger
+        def verify_candidate(self,cid,**kw):
+            assert kw["recover_only"] is True
+            assert self.ledger.get_candidate(cid).project_id=="NEW"
+            assert "scientific_verification_v2" not in self.ledger.get_candidate(cid).metadata
+            assert self.ledger.list_external_evidence(cid,"PRIMARY_STUDY")[0]["source_record_id"]=="123"
+            log=self.ledger.list_search_log(cid)[0]
+            assert log.project_id=="NEW" and log.query=="unchanged query"
+            calls.append(cid)
+            return previous
+    monkeypatch.setattr(w,"ReviewDiscoveryOrchestrator",Engine)
+    monkeypatch.setattr(TrustedDirectory,"from_env",lambda:None)
+    monkeypatch.setattr(w,"profile",lambda *a,**kw:{"priority_key":[1],"assessment":{}})
+    monkeypatch.setattr(w,"compare_assessments",lambda *a,**kw:{})
+    monkeypatch.setattr(w,"build_discovery_review_package",lambda *a,**kw:{"options":[],"provisional_options":[],"topic_review_prompt":""})
+    def no_ai():raise RuntimeError("no provider")
+    def collect(*a,**kw):return {"version":w.VERSION,"status":"SAMPLED","queries":[],"cells":[],"candidates":[]}
+    out=w.process_rct_job(DiscoveryJob("NEW","Cardiology","ALL"),store,collector=collect,clients=[],router_factory=no_ai)
+    assert calls==["C"] and out["package"]["options"]==[]
+    assert out["run_summary"]["cross_run_recovery"]["status"]=="SELECTED"
+    assert out["run_summary"]["resume_audit"]["restored_candidate_audits"]==1
+    assert out["run_summary"]["ai_telemetry"]["logical_requests"]==0
+    assert checkpoint["candidate"]["project_id"]=="OLD"

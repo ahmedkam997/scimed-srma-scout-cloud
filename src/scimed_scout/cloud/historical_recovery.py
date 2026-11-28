@@ -74,6 +74,8 @@ def prepare(plan, audit, job_id):
     if any(raw.get(k)!=plan["scope"][k] for k in SCOPE):raise ValueError("historical PICO changed")
     if _n(plan.get("depth"))>=MAX_DEPTH:raise ValueError("historical recovery limit reached")
     meta=raw.get("metadata") or {};rct=meta.get("rct_first") or {}
+    if _n((meta.get("cross_run_recovery") or {}).get("depth"))!=_n(plan.get("depth")):
+        raise ValueError("historical recovery depth mismatch")
     if (not rct.get("shortlist_eligible") or _n(rct.get("family_leads"))<7
             or not isinstance(rct.get("pair"),(tuple,list)) or len(rct["pair"])<2
             or not isinstance(rct.get("comparison_records"),list) or not rct["comparison_records"]):

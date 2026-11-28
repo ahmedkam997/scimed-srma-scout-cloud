@@ -1,0 +1,30 @@
+name: historical-recovery-live-control
+on:
+  push:
+    branches: ['research/cross-run-recovery-v2']
+    paths:
+      - 'scripts/historical_recovery_canary.py'
+      - 'src/scimed_scout/cloud/historical_recovery.py'
+      - 'src/scimed_scout/cloud/supabase.py'
+      - '.github/workflows/historical-recovery-live-control.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  read-only:
+    if: github.repository == 'ahmedkam997/scimed-srma-scout-cloud'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e '.[dev]'
+      - run: pytest -q tests/test_historical_recovery.py
+      - name: Read-only owner-scoped production checkpoint control
+        env:
+          SCIMED_WORKER_TOKEN: ${{ secrets.SCIMED_WORKER_TOKEN }}
+        run: python -m scripts.historical_recovery_canary
