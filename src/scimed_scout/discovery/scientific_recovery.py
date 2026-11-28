@@ -28,13 +28,13 @@ def _scope(dossier):
 def build_recovery_plan(reports, *, limit=5):
     if type(limit) is not int or not 1<=limit<=12:
         raise ValueError("recovery limit must be 1..12")
-    snapshots={};conflicts=set();terminal=set();missing=[];seen=0
+    snapshots={};conflicts=set();terminal={};missing=[];invalid=[];seen=0
     for report in reports:
         package=report.get("package",report)
         stamp=_timestamp(package)
         for c in package.get("options",[]):
             if c.get("candidate_id"):
-                terminal.add(c["candidate_id"])
+                terminal[c["candidate_id"]]=max(stamp,terminal.get(c["candidate_id"],0))
         for c in package.get("provisional_options",[]):
             cid=c.get("candidate_id")
             if not isinstance(cid,str) or not cid:
@@ -53,14 +53,14 @@ def build_recovery_plan(reports, *, limit=5):
                 snapshots[cid]=(stamp,scope,c,d,packet)
     rows=[]
     for cid,(_,scope,c,d,packet) in snapshots.items():
-        if cid in conflicts or cid in terminal:
+        if cid in conflicts or terminal.get(cid,-1)>=snapshots[cid][0]:
             continue
         quality=d.get("verification_and_quality") or {}
         source_blockers=list(c.get("source_blockers") or quality.get("source_blockers") or [])
         audit=d.get("rct_first_final_audit") or {}
         counts=d.get("bibliographic_counts_not_verified_eligible_studies") or {}
         pico=counts.get("pico_design_audit") or {}
-        families=min(_n(audit.get("family_leads")),_n(pico.get("pico_design_family_leads")))
+        families=_n(audit.get("joint_comparison_pico_family_leads")) if "joint_comparison_pico_family_leads" in audit else min(_n(audit.get("family_leads")),_n(pico.get("pico_design_family_leads")))
         opportunity=d.get("review_opportunity") or {}
         route=opportunity.get("route","UNRESOLVED")
         score=(quality.get("preliminary_scoring") or {}).get("publication_oriented_score")
@@ -68,7 +68,7 @@ def build_recovery_plan(reports, *, limit=5):
         try:
             mechanical=validate(packet,packet["submission_template"])
         except (ValueError,KeyError,TypeError):
-            missing.append(cid);continue
+            invalid.append(cid);continue
         tasks=[]
         if source_blockers:
             tasks.append({"task":"RECOVER_SOURCE_COVERAGE","blockers":source_blockers})
@@ -92,7 +92,7 @@ def build_recovery_plan(reports, *, limit=5):
             "confirmed_independent_eligible_trials":None,"qualification_granted":False}))
     rows.sort(key=lambda x:(tuple(-v for v in x[0]),x[1]))
     return {"version":VERSION,"snapshot_rows_seen":seen,"unique_packet_candidates":len(snapshots),
-        "scope_conflicts":sorted(conflicts),"missing_or_invalid_packets":sorted(set(missing)-set(snapshots)),
+        "scope_conflicts":sorted(conflicts),"missing_or_invalid_packets":sorted((set(missing)-set(snapshots))|set(invalid)),
         "eligible_for_recovery_count":len(rows),"selected":[r[2] for r in rows[:limit]],
         "deferred_candidate_ids":[r[1] for r in rows[limit:]],
         "qualification_granted":False,"scope":"RECOVERY_PRIORITY_ONLY_NOT_SCIENTIFIC_APPROVAL"}

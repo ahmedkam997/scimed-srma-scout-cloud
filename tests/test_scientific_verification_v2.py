@@ -194,3 +194,28 @@ def test_legacy_identity_risk_blocks_otherwise_valid_approval(tmp_path):
         c=ledger.get_candidate("c");packet=snapshot(ledger,c);s=make_submission(packet)
         result=assess(ledger,c,s)
         assert not result["qualification_granted"] and any("legacy evidence" in x for x in result["blockers"])
+
+
+def test_joint_cue_intersection_not_minimum_of_independent_counts():
+    from scimed_scout.discovery.rct_first import joint_cue_audit
+    c=CandidateRecord("c","p","Q","Cardiology",population="heart failure",intervention_exposure_index_test="drug A",comparator_reference="placebo",eligible_designs=["randomized controlled trials"])
+    def r(i,title):
+        return {"source":"PubMed","source_record_id":str(i),"title":title,"payload":{}}
+    # Seven comparison-linked citations, seven other PICO/RCT citations;
+    # no actual overlap. The old min(7,7) could falsely indicate readiness.
+    comparison=[r(i,"Drug A versus placebo for kidney disease") for i in range(1,8)]
+    pico=[r(i,"Randomized trial of drug A in heart failure "+str(i)) for i in range(8,15)]
+    joint=joint_cue_audit(c,comparison+pico,comparison)
+    assert joint["joint_comparison_pico_family_leads"]==0 and not joint["joint_cues_confirm_eligibility"]
+
+
+
+def test_signed_saved_snapshot_is_checked_before_network_refresh(tmp_path,monkeypatch):
+    with make_ledger(tmp_path/"frozen.sqlite")[0] as ledger:
+        c=ledger.get_candidate("c");packet=snapshot(ledger,c);s=make_submission(packet)
+        path=tmp_path/"trusted"/"p";path.mkdir(parents=True)
+        (path/"c.json").write_text(json.dumps(bundle(s)))
+        def forbid(*a,**kw):raise AssertionError("signed snapshot should be checked before refreshing evidence")
+        monkeypatch.setattr(ReviewDiscoveryOrchestrator,"_search_sources",forbid)
+        r=ReviewDiscoveryOrchestrator(ledger,[],strict_rct_minimum=7,scientific_verifier=TrustedDirectory(path.parent,KEYS)).verify_candidate("c",recover_only=True)
+        assert r.candidate_status==CandidateStatus.QUALIFIED

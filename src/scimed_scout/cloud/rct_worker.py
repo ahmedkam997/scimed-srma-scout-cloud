@@ -85,7 +85,7 @@ def recovery_reasons(result,metadata):
         reasons.append("SCORING_UNFINISHED")
     return reasons
 
-def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=AdaptiveFreeRouter.from_env):
+def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=AdaptiveFreeRouter.from_env,oa_collector=None):
     import time
     from .supabase import SupabaseJobStore
     last_heartbeat=[time.monotonic()]
@@ -124,6 +124,8 @@ def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=Ad
     from scimed_scout.discovery.scientific_verification_v2 import TrustedDirectory
     try:trusted_verifier=TrustedDirectory.from_env()
     except (OSError,ValueError,TypeError):trusted_verifier=None
+    if oa_collector is None and clients is None:
+        from scimed_scout.discovery.oa_evidence import collect as oa_collector
     clients=clients if clients is not None else build_default_source_clients()
     # Only one comparison per population/intervention cell at deep stage;
     # all others remain exported, not declared scientifically rejected.
@@ -184,6 +186,14 @@ def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=Ad
                     adaptive_retrieval=True,strict_rct_minimum=MIN_FAMILIES,scientific_verifier=trusted_verifier)
                 result=engine.verify_candidate(c.candidate_id,ranking_score=rank.score,limit_per_query=min(12,job.limit_per_query),recover_only=bool(previous))
                 assessed=ledger.get_candidate(c.candidate_id)
+                if oa_collector is not None and result.candidate_status!=CandidateStatus.QUALIFIED:
+                    from scimed_scout.discovery.scientific_verification_v2 import snapshot
+                    check()
+                    try:
+                        assessed.metadata["oa_evidence_audit"]=oa_collector(snapshot(ledger,assessed),previous=assessed.metadata.get("oa_evidence_audit"),max_calls=2)
+                    except (ValueError,TypeError,KeyError,OSError) as exc:
+                        assessed.metadata["oa_evidence_error"]=type(exc).__name__
+                    check()
                 assessed.metadata["opportunity_mcda"]=profile(assessed,ledger.list_external_evidence(c.candidate_id,"PUBLISHED_REVIEW"),opportunity=assessed.metadata.get("discovery_review_opportunity"),scorecard=assessed.metadata.get("discovery_gate_inputs"),primary_records=ledger.list_external_evidence(c.candidate_id,"PRIMARY_STUDY"))
                 ledger.upsert_candidate(assessed)
                 checked.append(result)

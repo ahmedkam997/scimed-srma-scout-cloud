@@ -41,3 +41,10 @@ def test_source_failure_does_not_become_negative_result():
     r=build_recovery_plan([report(candidate("x",blockers=["PROSPERO incomplete"]))])["selected"][0]
     assert r["tasks"][0]["task"]=="RECOVER_SOURCE_COVERAGE"
     assert not r["qualification_granted"]
+
+
+def test_invalid_packet_is_reported_and_new_provisional_not_hidden_by_old_result():
+    bad=candidate("bad");bad["research_dossier"]["study_centric_adjudication"]["schema"]="invalid"
+    plan=build_recovery_plan([report(bad),report(options=[{"candidate_id":"x"}]),report(candidate("x"),date="2026-01-02T00:00:00Z")])
+    assert plan["missing_or_invalid_packets"]==["bad"]
+    assert [r["candidate_id"] for r in plan["selected"]]==["x"]
