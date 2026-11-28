@@ -125,11 +125,19 @@ def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=Ad
     else:
         store.update_job(job.id,stage="RCT_EVIDENCE_FIRST",progress=5,message="Searching actual randomized trial reports before proposing review questions")
         seed=collector(job.specialty,len(history),check=check,prior=prior)
+        from .historical_recovery import select_recovery
+        rescue,checkpoint,history_audit=select_recovery(job,store,{c["candidate_id"] for c in seed.get("candidates",[])},check=check)
+        if rescue is not None:
+            # Store the complete recovery checkpoint before publishing its
+            # reference in the seed; a partial write cannot authorize reuse.
+            if checkpoint is not None:store.save_step(job.id,AUDIT+rescue["candidate_id"],checkpoint)
+            seed["candidates"].append(rescue)
+        seed["cross_run_recovery"]=history_audit
         store.save_step(job.id,SEED,{"version":VERSION,"job_id":job.id,"report":seed})
     candidates=[_candidate(row,job) for row in seed.get("candidates",[])]
     for c in candidates:
         c.metadata["opportunity_mcda"]=profile(c)
-    candidates.sort(key=lambda c:(tuple(-x for x in c.metadata["opportunity_mcda"]["priority_key"]),c.candidate_id))
+    candidates.sort(key=lambda c:(not bool(c.metadata.get("cross_run_recovery")),tuple(-x for x in c.metadata["opportunity_mcda"]["priority_key"]),c.candidate_id))
     drafts=[_draft(c) for c in candidates]
     if reused_seed:
         # Keep the last completed cloud report intact until a replacement is
@@ -227,7 +235,7 @@ def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=Ad
                     "adaptive_retrieval_audit":m.get("adaptive_retrieval_audit") or [],"adaptive_search_audit":m.get("adaptive_search_audit") or {},"fulltext_search_date_resolutions":m.get("discovery_fulltext_search_date_resolutions") or [],
                     "competitor_audit":{"published_reviews_discovered":m.get("discovery_competitor_records_discovered",0),
                     "unassessed_reviews":m.get("discovery_unassessed_review_count"),"unassessed_registrations":m.get("discovery_unassessed_registration_count"),"total_pending_reviews":m.get("discovery_pending_review_count"),"total_pending_registrations":m.get("discovery_pending_registration_count")},
-                    "scorecard":m.get("discovery_gate_inputs") or {},"scoring_deferred_reason":m.get("discovery_scoring_deferred_reason",""),"registry_result_reference_audit":m.get("registry_result_reference_audit") or {},"registration_enrichment_audit":m.get("registration_enrichment_audit") or {},"opportunity_mcda":m.get("opportunity_mcda") or {}})
+                    "cross_run_recovery":m.get("cross_run_recovery") or {},"scorecard":m.get("discovery_gate_inputs") or {},"scoring_deferred_reason":m.get("discovery_scoring_deferred_reason",""),"registry_result_reference_audit":m.get("registry_result_reference_audit") or {},"registration_enrichment_audit":m.get("registration_enrichment_audit") or {},"opportunity_mcda":m.get("opportunity_mcda") or {}})
             recovery_queue=[{"candidate_id":x.candidate_id,"reasons":recovery_reasons(x,ledger.get_candidate(x.candidate_id).metadata or {})} for x in checked]
             recovery_queue=[x for x in recovery_queue if x["reasons"]]
             desired=min(3,job.final_options)
@@ -235,6 +243,7 @@ def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=Ad
             package=build_discovery_review_package(ledger,run)
             from scimed_scout.discovery.scientific_recovery import build_recovery_plan
             package["scientific_recovery"]=build_recovery_plan([package])
+            package["cross_run_recovery"]=seed.get("cross_run_recovery") or {"status":"LEGACY_SEED_NO_HISTORY_PLAN","selected":None}
             package["topic_review_prompt"] += "\n\n"+PROMPT
             package["review_instructions"]=("V2 qualified options require trusted dual-reviewer adjudication and all gates. Provisional options remain unqualified.\n" if qualified else "RCT evidence-first discovery shortlist: no automatically confirmed independent trials. Assess the dossiers independently before registration.\n")+PROMPT
             package["weighted_assessment_comparison"]=compare_assessments([(c.candidate_id,(ledger.get_candidate(c.candidate_id).metadata or {})["opportunity_mcda"]["assessment"]) for c in candidates])
@@ -249,7 +258,7 @@ def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=Ad
             counts={}
             for x in checked:counts[x.candidate_status.value]=counts.get(x.candidate_status.value,0)+1
             return {"package":package,"run_summary":{"mode":VERSION,"requested_candidates":job.candidate_count,"generated_candidates":len(candidates),
-                "resume_eligible":bool(recovery_queue),"resume_queue":recovery_queue,"resume_audit":{"reused_seed":reused_seed,"restored_candidate_audits":restored_count,"rechecked_candidates":recovery_count,"reused_without_recheck":reused_without_recheck,"oa_only_recoveries":oa_only_count},
+                "resume_eligible":bool(recovery_queue),"resume_queue":recovery_queue,"cross_run_recovery":package["cross_run_recovery"],"resume_audit":{"reused_seed":reused_seed,"restored_candidate_audits":restored_count,"rechecked_candidates":recovery_count,"reused_without_recheck":reused_without_recheck,"oa_only_recoveries":oa_only_count},
                 "verified_candidates":len(checked),"unverified_generated_candidates":len(candidates)-len(checked),"status_counts":counts,
                 "qualified_candidate_ids":qualified,"desired_options":desired,"candidate_audits":audits,
                 "ai_telemetry":provider.snapshot() if provider else {"logical_requests":0,"logical_call_cap":BUDGET,"provider_available":False},
