@@ -76,14 +76,33 @@ def recovery_reasons(result,metadata):
     if not result.coverage.complete:
         return ["MANDATORY_SOURCE_COVERAGE"]
     strict=metadata.get("rct_first_final_audit") or {}
-    if strict.get("family_leads",0)<MIN_FAMILIES or result.evidence.pico_audit.get("pico_design_family_leads",0)<MIN_FAMILIES:
+    joint=strict.get("joint_comparison_pico_family_leads")
+    if type(joint) is not int:
+        joint=min(strict.get("family_leads",0),result.evidence.pico_audit.get("pico_design_family_leads",0))
+    if joint<MIN_FAMILIES:
         return []
     reasons=[]
     if any("competing published reviews are not fully assessed" in p or "competing review registrations are not fully assessed" in p or "limited competitor assessment scope" in p for p in result.pending):
         reasons.append("COMPETITOR_BACKLOG")
     if not metadata.get("discovery_gate_inputs") or metadata.get("discovery_scoring_deferred"):
         reasons.append("SCORING_UNFINISHED")
+    oa=metadata.get("oa_evidence_audit") or {}
+    if type(oa.get("remaining_retryable")) is int and oa["remaining_retryable"]>0 and not metadata.get("oa_evidence_error"):
+        reasons.append("OA_EVIDENCE_BACKLOG")
     return reasons
+
+def _recover_oa(ledger,candidate,collector,check):
+    """Continue bounded evidence collection without upgrading eligibility."""
+    from scimed_scout.discovery.scientific_verification_v2 import snapshot
+    check()
+    try:
+        candidate.metadata["oa_evidence_audit"]=collector(snapshot(ledger,candidate),previous=candidate.metadata.get("oa_evidence_audit"),max_calls=2)
+        candidate.metadata.pop("oa_evidence_error",None)
+    except (ValueError,TypeError,KeyError,OSError) as exc:
+        # A malformed checkpoint is not a reason for infinite automatic retries.
+        candidate.metadata["oa_evidence_error"]=type(exc).__name__
+    check()
+    ledger.upsert_candidate(candidate)
 
 def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=AdaptiveFreeRouter.from_env,oa_collector=None):
     import time
@@ -146,7 +165,7 @@ def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=Ad
         selected=[by_id[i] for i in ids]
     else:
         store.save_step(job.id,SELECTION,{"version":1,"job_id":job.id,"candidate_ids":[c.candidate_id for c in selected]})
-    audits=[];ranked=[];checked=[];qualified=[];restored_count=0;recovery_count=0;reused_without_recheck=0
+    audits=[];ranked=[];checked=[];qualified=[];restored_count=0;recovery_count=0;reused_without_recheck=0;oa_only_count=0
     with TemporaryDirectory(prefix="scimed-rct-first-") as d:
         with SQLiteLedger(Path(d)/"rct.sqlite3") as ledger:
             ledger.upsert_project(ProjectRecord(job.id,job.specialty,"EFFECTIVENESS"))
@@ -160,8 +179,14 @@ def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=Ad
                     result=restore_audit(ledger,previous,job.id,c.candidate_id)
                     restored_count+=1
                     restored=ledger.get_candidate(c.candidate_id)
-                    if trusted_verifier is None and result.candidate_status!=CandidateStatus.QUALIFIED and not recovery_reasons(result,restored.metadata or {}):
-                        checked.append(result);reused_without_recheck+=1;continue
+                    reasons=recovery_reasons(result,restored.metadata or {})
+                    if trusted_verifier is None and result.candidate_status!=CandidateStatus.QUALIFIED:
+                        if reasons==["OA_EVIDENCE_BACKLOG"] and oa_collector is not None:
+                            _recover_oa(ledger,restored,oa_collector,check)
+                            store.save_step(job.id,AUDIT+c.candidate_id,audit_snapshot(ledger,result))
+                            checked.append(result);oa_only_count+=1;continue
+                        if not reasons or (reasons==["OA_EVIDENCE_BACKLOG"] and oa_collector is None):
+                            checked.append(result);reused_without_recheck+=1;continue
                     recovery_count+=1
                     # Retry restores source records and cached assessments rather
                     # than regenerating questions or repeating successful queries.
@@ -187,13 +212,7 @@ def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=Ad
                 result=engine.verify_candidate(c.candidate_id,ranking_score=rank.score,limit_per_query=min(12,job.limit_per_query),recover_only=bool(previous))
                 assessed=ledger.get_candidate(c.candidate_id)
                 if oa_collector is not None and result.candidate_status!=CandidateStatus.QUALIFIED:
-                    from scimed_scout.discovery.scientific_verification_v2 import snapshot
-                    check()
-                    try:
-                        assessed.metadata["oa_evidence_audit"]=oa_collector(snapshot(ledger,assessed),previous=assessed.metadata.get("oa_evidence_audit"),max_calls=2)
-                    except (ValueError,TypeError,KeyError,OSError) as exc:
-                        assessed.metadata["oa_evidence_error"]=type(exc).__name__
-                    check()
+                    _recover_oa(ledger,assessed,oa_collector,check)
                 assessed.metadata["opportunity_mcda"]=profile(assessed,ledger.list_external_evidence(c.candidate_id,"PUBLISHED_REVIEW"),opportunity=assessed.metadata.get("discovery_review_opportunity"),scorecard=assessed.metadata.get("discovery_gate_inputs"),primary_records=ledger.list_external_evidence(c.candidate_id,"PRIMARY_STUDY"))
                 ledger.upsert_candidate(assessed)
                 checked.append(result)
@@ -230,7 +249,7 @@ def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=Ad
             counts={}
             for x in checked:counts[x.candidate_status.value]=counts.get(x.candidate_status.value,0)+1
             return {"package":package,"run_summary":{"mode":VERSION,"requested_candidates":job.candidate_count,"generated_candidates":len(candidates),
-                "resume_eligible":bool(recovery_queue),"resume_queue":recovery_queue,"resume_audit":{"reused_seed":reused_seed,"restored_candidate_audits":restored_count,"rechecked_candidates":recovery_count,"reused_without_recheck":reused_without_recheck},
+                "resume_eligible":bool(recovery_queue),"resume_queue":recovery_queue,"resume_audit":{"reused_seed":reused_seed,"restored_candidate_audits":restored_count,"rechecked_candidates":recovery_count,"reused_without_recheck":reused_without_recheck,"oa_only_recoveries":oa_only_count},
                 "verified_candidates":len(checked),"unverified_generated_candidates":len(candidates)-len(checked),"status_counts":counts,
                 "qualified_candidate_ids":qualified,"desired_options":desired,"candidate_audits":audits,
                 "ai_telemetry":provider.snapshot() if provider else {"logical_requests":0,"logical_call_cap":BUDGET,"provider_available":False},
