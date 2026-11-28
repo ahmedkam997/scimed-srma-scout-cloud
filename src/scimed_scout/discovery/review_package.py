@@ -51,6 +51,7 @@ def build_discovery_review_package(
     verification_by_id = {item.candidate_id: item for item in result.verified}
     ranking_by_id = {item.candidate_id: item for item in result.ranked}
     options: list[dict[str, Any]] = []
+    stale_qualified_ids=set()
 
     for candidate_id in result.final_option_candidate_ids:
         candidate = ledger.get_candidate(candidate_id)
@@ -68,6 +69,14 @@ def build_discovery_review_package(
         ):
             continue
 
+        if gate_result.get("verification_method")=="SCIENTIFIC_VERIFICATION_V2_PHASE1":
+            from .scientific_verification_v2 import snapshot
+            current=snapshot(ledger,candidate)["verification_v2"]["snapshot_sha256"]
+            signed=(candidate.metadata or {}).get("scientific_verification_v2") or {}
+            if (signed.get("qualification_granted") is not True or signed.get("snapshot_sha256")!=current
+                    or gate_result.get("snapshot_sha256")!=current):
+                stale_qualified_ids.add(candidate_id)
+                continue
         ranking = ranking_by_id.get(candidate_id)
         reviews = ledger.list_external_evidence(candidate_id, "PUBLISHED_REVIEW")
         registrations = ledger.list_external_evidence(candidate_id, "REGISTRATION")
@@ -134,10 +143,16 @@ def build_discovery_review_package(
     # scientifically qualified. Source gaps and all PICO details travel with
     # each provisional option for independent verification.
     provisional_options: list[dict[str, Any]] = []
+    from dataclasses import replace
+    from scimed_scout.domain import CandidateStatus
     unresolved = [
         item for item in result.verified if item.candidate_status.value in
         {"PROVISIONAL_BACKUP", "DEEP_VERIFYING"}
     ]
+    unresolved.extend(replace(item,candidate_status=CandidateStatus.PROVISIONAL_BACKUP,
+        decision="DO NOT INCLUDE IN FINAL DISCOVERY LIST",
+        pending=["TYPE-A: signed evidence snapshot changed; repeat independent adjudication"],
+        final_gate_result={}) for item in result.verified if item.candidate_id in stale_qualified_ids)
     # The preliminary ranking measures completeness of a PICO prompt, not
     # whether matching clinical papers exist. Prioritize records with
     # reproducible title-level intervention/population/comparator signals.
@@ -348,7 +363,9 @@ def _build_research_dossier(
     latest = ledger.list_decisions(candidate.candidate_id)
     from .scientific_verification_v2 import snapshot as build_v2_packet
     v2=meta.get('scientific_verification_v2') or {}
-    v2_pass=label=='FULLY_QUALIFIED_V2' and v2.get('qualification_granted') is True
+    v2_packet=build_v2_packet(ledger,candidate)
+    v2_pass=(label=='FULLY_QUALIFIED_V2' and v2.get('qualification_granted') is True
+             and v2.get('snapshot_sha256')==v2_packet["verification_v2"]["snapshot_sha256"])
     return {
         "schema_version": 1,
         "candidate_id": candidate.candidate_id,
@@ -443,7 +460,8 @@ def _build_research_dossier(
             "trial_family_audit": verification.evidence.trial_family_audit,
             "pico_design_audit": verification.evidence.pico_audit,
             "conservative_family_lead_count": verification.evidence.conservative_family_lead_count,
-            "eligible_independent_studies_confirmed": None,
+            "eligible_independent_studies_confirmed": v2.get("confirmed_independent_rct_count") if v2_pass else None,
+            "trials_with_extractable_outcomes_confirmed": v2.get("trials_with_extractable_outcomes") if v2_pass else None,
         },
         "published_review_evidence": [
             _source_record_for_review(record)
@@ -494,7 +512,7 @@ def _build_research_dossier(
         "rct_first_final_audit": dict(meta.get("rct_first_final_audit") or {}),
         "registration_enrichment_audit": dict(meta.get("registration_enrichment_audit") or {}),
         "registry_result_reference_audit": dict(meta.get("registry_result_reference_audit") or {}),
-        "study_centric_adjudication": build_v2_packet(ledger,candidate),
+        "study_centric_adjudication": v2_packet,
         "scientific_verification_v2": v2,
         "oa_evidence_audit": dict(meta.get("oa_evidence_audit") or {}),
 

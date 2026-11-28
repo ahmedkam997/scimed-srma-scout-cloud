@@ -100,6 +100,14 @@ def source_linked(e,record):
     allowed={str(record.get("url") or "").rstrip("/").casefold()}
     allowed.update("https://doi.org/"+x.casefold() for x in record.get("doi",[]))
     allowed.update("https://pubmed.ncbi.nlm.nih.gov/"+x for x in record.get("pmid",[]))
+    # Only exact, source-indexed PMC article IDs may authorize OA locators.
+    # Do not allow arbitrary URLs or a PMC ID from a different report.
+    pmc=str(record.get("pmcid") or "")
+    if re.fullmatch(r"PMC[0-9]{4,12}",pmc,re.I):
+        allowed.update(x.casefold() for x in (
+            f"https://pmc.ncbi.nlm.nih.gov/articles/{pmc}",
+            f"https://www.ebi.ac.uk/europepmc/webservices/rest/{pmc}/fullTextXML",
+            f"https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/{pmc}/unicode"))
     return url in allowed and bool(url)
 
 RATINGS=("clinical_question_novelty","overall_novelty","new_information_gain","clinical_importance","publication_potential")
@@ -119,6 +127,8 @@ def evaluate(packet,bundle,keys,coverage,policy):
             for row in data[name]:
                 if not isinstance(row,dict) or not isinstance(row.get("reviewers"),list) or set(row["reviewers"])!=set(reviewers):
                     raise ValueError("row approval identity mismatch")
+        if data.get("report_exclusions"):
+            raise ValueError("V2 requires the canonical excluded_reports field")
         structural=validate(packet,data)
         errors.extend(structural["errors"])
         if not coverage.complete:fail("mandatory source coverage incomplete")
@@ -229,7 +239,11 @@ def evaluate(packet,bundle,keys,coverage,policy):
                 threshold=a.get("minimum_important_effect_change")
                 if not number(threshold) or threshold<=0 or abs(combined["effect"]-old["effect"])<threshold:
                     fail("predeclared clinically important effect change not demonstrated");continue
-                audit.append({"record_id":d["record_id"],"route":route,"baseline":old,"new":combined,"effect_change":abs(combined["effect"]-old["effect"]),"threshold":threshold,"corrected_study_ids":changed if route=="CORRECTIVE" else []})
+                audit.append({"record_id":d["record_id"],"route":route,"baseline":old,"new":combined,
+                "effect_change":abs(combined["effect"]-old["effect"]),"threshold":threshold,
+                "descriptive_variance_reduction":1-(combined["se"]/old["se"])**2,
+                "descriptive_inverse_variance_ratio":(old["se"]/combined["se"])**2,
+                "corrected_study_ids":changed if route=="CORRECTIVE" else []})
         else:fail("unknown qualification route")
         score=composite_score(novelty=ratings["overall_novelty"],information_gain=ratings["new_information_gain"],
             clinical_importance=ratings["clinical_importance"],feasibility=ratings["feasibility"],publication_potential=ratings["publication_potential"])

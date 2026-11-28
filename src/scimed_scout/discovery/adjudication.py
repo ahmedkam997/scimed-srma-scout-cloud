@@ -64,8 +64,11 @@ def validate(packet,submission):
         raise ValueError("candidate/scope mismatch")
     primary={r["id"]:r for r in packet["primary_report_index"]}
     competitors={r["id"]:r for r in packet["competitor_index"]}
-    for name in ("studies","outcomes","competitor_decisions","report_exclusions"):
+    for name in ("studies","outcomes","competitor_decisions","report_exclusions","excluded_reports"):
         if not isinstance(submission.get(name,[]),list):raise ValueError("invalid list: "+name)
+    if submission.get("report_exclusions") and submission.get("excluded_reports"):
+        raise ValueError("conflicting exclusion schemas")
+    exclusions=submission.get("excluded_reports") or submission.get("report_exclusions") or []
     errors=[];studies={};used_reports=set();used_registry=set();used_publication_ids=set();valid_outcomes=defaultdict(set);decisions=set()
     for s in submission.get("studies",[]):
         if not isinstance(s,dict):errors.append("invalid study row");continue
@@ -107,7 +110,7 @@ def validate(packet,submission):
         if ok:decisions.add(rid)
         else:errors.append("competitor unresolved: "+str(rid))
     excluded=set()
-    for row in submission.get("report_exclusions",[]):
+    for row in exclusions:
         if not isinstance(row,dict):
             errors.append("invalid exclusion row");continue
         rid=row.get("report_id")
