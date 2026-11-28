@@ -3,8 +3,8 @@ from dataclasses import asdict
 from scimed_scout.storage import SQLiteLedger,ProjectRecord,CandidateRecord,SearchLogRecord
 from scimed_scout.domain import SourceStatus
 from scimed_scout.discovery.scientific_verification_v2 import snapshot,TrustedDirectory
-from scripts.scimed_scheduler_handoff import build
-from scripts.scimed_private_review import import_packet,adjudicate
+from scimed_scout.discovery.scheduler_handoff import build
+from scimed_scout.discovery.private_review import import_packet,adjudicate
 import pytest
 
 def fixture(tmp_path):

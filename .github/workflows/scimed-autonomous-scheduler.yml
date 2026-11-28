@@ -116,7 +116,7 @@ jobs:
           persist-credentials: false
       - name: Bind public packet to its exact source-evidence artifact
         run: |
-          python handoff-tools/scripts/scimed_scheduler_handoff.py worker-output/report.json worker-output/source-evidence.json --worker-ref "$WORKER_REF" --run-id "$GITHUB_RUN_ID" --output worker-output/handoff.json
+          python handoff-tools/src/scimed_scout/discovery/scheduler_handoff.py worker-output/report.json worker-output/source-evidence.json --worker-ref "$WORKER_REF" --run-id "$GITHUB_RUN_ID" --output worker-output/handoff.json
       - name: Bound short-lived evidence artifact
         run: |
           test "$(du -b worker-output/report.json worker-output/source-evidence.json worker-output/handoff.json | awk '{s+=$1} END{print s}')" -le 10485760
