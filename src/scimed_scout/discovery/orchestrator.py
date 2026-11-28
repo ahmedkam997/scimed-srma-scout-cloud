@@ -53,6 +53,7 @@ class ReviewDiscoveryOrchestrator:
         adaptive_retrieval: bool = False,
         adaptive_recovery_only: bool = False,
         strict_rct_minimum: int = 0,
+        scientific_verifier=None,
     ):
         self.ledger = ledger
         self.clients = {client.name: client for client in clients}
@@ -69,6 +70,7 @@ class ReviewDiscoveryOrchestrator:
         self.adaptive_retrieval = adaptive_retrieval
         self.adaptive_recovery_only = adaptive_recovery_only
         self.strict_rct_minimum = max(0,int(strict_rct_minimum))
+        self.scientific_verifier = scientific_verifier
 
     def run(
         self,
@@ -247,6 +249,31 @@ class ReviewDiscoveryOrchestrator:
             )
         return ""
 
+    def _trusted_review(self,candidate,coverage,policy,evidence,ranking_score):
+        """Only operator-configured verification of this evidence snapshot may qualify."""
+        if not (self.strict_rct_minimum and self.scientific_verifier is not None):
+            return None, []
+        candidate_id=candidate.candidate_id
+        from .scientific_verification_v2 import snapshot
+        try:
+            verified=self.scientific_verifier(snapshot(self.ledger,candidate),coverage,policy)
+        except (OSError,ValueError,TypeError,KeyError) as exc:
+            verified={"qualification_granted":False,"blockers":["trusted adjudication unavailable: "+type(exc).__name__]}
+        candidate.metadata={**(candidate.metadata or {}),"scientific_verification_v2":verified}
+        self.ledger.upsert_candidate(candidate)
+        gate=verified.get("gate_result") or {}
+        if (coverage.complete and verified.get("qualification_granted") is True
+                and verified.get("confirmed_independent_rct_count",0)>=max(7,self.strict_rct_minimum)
+                and gate.get("all_discovery_gates_passed") is True and not gate.get("unresolved_type_a")
+                and gate.get("decision")=="QUALIFIED — FIRST-CHOICE REVIEW TOPIC"):
+            candidate.metadata={**candidate.metadata,"discovery_gate_inputs":verified["scorecard"],"discovery_scoring_preliminary_only":False}
+            self.ledger.upsert_candidate(candidate)
+            self.ledger.set_candidate_status(candidate_id,CandidateStatus.QUALIFIED)
+            self._append_decision(candidate,decision=gate["decision"],reason="Trusted dual-reviewer V2 adjudication and all gates passed",
+                payload={"scope":"SCIENTIFIC_VERIFICATION_V2","scientific_verification":verified,"final_gate_result":gate})
+            return DiscoveryCandidateResult(candidate_id,ranking_score,coverage,evidence,[],gate["decision"],CandidateStatus.QUALIFIED,gate), []
+        return None, ["TYPE-A: V2: "+x for x in verified.get("blockers",[])]
+
     def verify_candidate(self, candidate_id: str, *, ranking_score: float = 0.0, limit_per_query: int = 20, recover_only: bool = False) -> DiscoveryCandidateResult:
         candidate = self.ledger.get_candidate(candidate_id)
         if candidate is None:
@@ -254,6 +281,14 @@ class ReviewDiscoveryOrchestrator:
 
         self._check_cancellation()
         policy = policy_for_question_type(candidate.question_type)
+        if recover_only and self.strict_rct_minimum and self.scientific_verifier is not None:
+            # Attempt adjudication against the saved evidence BEFORE changing its hash.
+            frozen_coverage=evaluate_coverage(self.ledger.list_search_log(candidate_id),policy)
+            frozen_evidence=discovery_evidence_snapshot(self.ledger,candidate_id)
+            if frozen_coverage.complete:
+                trusted,_=self._trusted_review(candidate,frozen_coverage,policy,frozen_evidence,ranking_score)
+                if trusted is not None:
+                    return trusted
         plan = build_search_plan(candidate)
         self._search_sources(candidate, policy.literature_sources, plan.review_queries, evidence_type="PUBLISHED_REVIEW", purpose="published-review novelty", limit_per_query=limit_per_query, recover_only=recover_only)
         self._search_sources(candidate, policy.literature_sources, plan.primary_queries, evidence_type="PRIMARY_STUDY", purpose="primary-study feasibility discovery", limit_per_query=limit_per_query, recover_only=recover_only)
@@ -295,6 +330,10 @@ class ReviewDiscoveryOrchestrator:
         pico_audit, pico_records = assess_pico(candidate, primary_records)
         evidence = replace(evidence, pico_audit=pico_audit)
         pending = list(coverage.blockers)
+        trusted, trusted_pending = self._trusted_review(candidate,coverage,policy,evidence,ranking_score)
+        if trusted is not None:
+            return trusted
+        pending.extend(trusted_pending)
         if self.require_pico_signals and evidence.conservative_family_lead_count >= MIN_DISCOVERY_STUDIES and pico_audit["pico_design_family_leads"] < MIN_DISCOVERY_STUDIES:
             pending.append("TYPE-A: insufficient source-linked PICO/design cues for the minimum family-lead count; unresolved records need title/abstract and full-text assessment")
         strict_ready=True
@@ -303,11 +342,11 @@ class ReviewDiscoveryOrchestrator:
             pending.append(f"TYPE-A: independent eligibility, exact arms and extractable outcomes for at least {self.strict_rct_minimum} RCTs require independent adjudication; bibliography is not a final GO")
             from .rct_first import strict_candidate_audit
             strict_audit=strict_candidate_audit(candidate,primary_records)
-            strict_ready=min(strict_audit.get('family_leads',0),pico_audit['pico_design_family_leads'])>=self.strict_rct_minimum
+            strict_ready=strict_audit.get('joint_comparison_pico_family_leads',0)>=self.strict_rct_minimum
             candidate.metadata={**(candidate.metadata or {}),'rct_first_final_audit':strict_audit}
             self.ledger.upsert_candidate(candidate)
             if not strict_ready:
-                pending.append(f'TYPE-A: fewer than {self.strict_rct_minimum} comparison-linked RCT family cues in bounded retrieval; not an eligibility exclusion')
+                pending.append(f'TYPE-A: fewer than {self.strict_rct_minimum} joint comparison and PICO/design RCT family cues in bounded retrieval; not an eligibility exclusion')
         scoring_records = pico_records if self.require_pico_signals else primary_records
         reviews = self.ledger.list_external_evidence(candidate_id, "PUBLISHED_REVIEW")
         registrations = self.ledger.list_external_evidence(candidate_id, "REGISTRATION")
