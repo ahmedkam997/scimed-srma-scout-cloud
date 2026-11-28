@@ -120,6 +120,7 @@ def test_actual_orchestrator_and_export_reach_qualified_only_with_trusted_snapsh
         run=DiscoveryRunResult("p",[],[r],["c"],["c"])
         result=build_discovery_review_package(ledger,run)
         assert result["options"][0]["qualification_status"]=="FULLY_QUALIFIED"
+        assert result["options"][0]["research_dossier"]["bibliographic_counts_not_verified_eligible_studies"]["eligible_independent_studies_confirmed"]==7
         # Persisted metadata alone must not carry a prior qualification.
         r2=ReviewDiscoveryOrchestrator(ledger,[],strict_rct_minimum=7).verify_candidate("c")
         assert r2.candidate_status!=CandidateStatus.QUALIFIED
@@ -219,3 +220,47 @@ def test_signed_saved_snapshot_is_checked_before_network_refresh(tmp_path,monkey
         monkeypatch.setattr(ReviewDiscoveryOrchestrator,"_search_sources",forbid)
         r=ReviewDiscoveryOrchestrator(ledger,[],strict_rct_minimum=7,scientific_verifier=TrustedDirectory(path.parent,KEYS)).verify_candidate("c",recover_only=True)
         assert r.candidate_status==CandidateStatus.QUALIFIED
+
+
+def test_exact_open_access_source_links_only():
+    from scimed_scout.discovery.scientific_verification_v2 import source_linked
+    record={"pmcid":"PMC1234567","pmid":["12345"],"doi":[]}
+    for url in ("https://pmc.ncbi.nlm.nih.gov/articles/PMC1234567/",
+                "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC1234567/fullTextXML",
+                "https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC1234567/unicode"):
+        assert source_linked(e(url),record)
+    assert not source_linked(e("https://pmc.ncbi.nlm.nih.gov/articles/PMC9999999/"),record)
+    assert not source_linked(e("https://example.org/PMC1234567"),record)
+
+def test_v2_exclusion_schema_mechanical_and_signed_gate_agree(tmp_path):
+    from scimed_scout.discovery.adjudication import validate
+    with make_ledger(tmp_path/"exclude.sqlite")[0] as ledger:
+        c=ledger.get_candidate("c")
+        ledger.upsert_external_evidence("c","PRIMARY_STUDY","8",source="PubMed",title="Excluded synthetic report",payload={"url":"https://pubmed.ncbi.nlm.nih.gov/8/"})
+        p=snapshot(ledger,c);s=make_submission(p)
+        s["excluded_reports"]=[{"report_id":"PubMed:8","reason":"wrong intervention","evidence":e("https://pubmed.ncbi.nlm.nih.gov/8/"),"reviewers":REVIEWERS}]
+        structural=validate(p,s)
+        assert structural["valid_excluded_report_rows"]==1 and not structural["unresolved_report_ids"]
+        assert assess(ledger,c,s)["qualification_granted"]
+        s["report_exclusions"]=s["excluded_reports"]
+        assert not assess(ledger,c,s)["qualification_granted"]
+
+def test_stale_signed_snapshot_cannot_be_exported_as_go(tmp_path,monkeypatch):
+    with make_ledger(tmp_path/"stale.sqlite")[0] as ledger:
+        c=ledger.get_candidate("c")
+        packet=snapshot(ledger,c);s=make_submission(packet)
+        path=tmp_path/"trusted"/"p";path.mkdir(parents=True)
+        (path/"c.json").write_text(json.dumps(bundle(s)))
+        monkeypatch.setattr(ReviewDiscoveryOrchestrator,"_search_sources",lambda *a,**kw:None)
+        engine=ReviewDiscoveryOrchestrator(ledger,[],strict_rct_minimum=7,scientific_verifier=TrustedDirectory(path.parent,KEYS))
+        r=engine.verify_candidate("c")
+        assert r.candidate_status==CandidateStatus.QUALIFIED
+        ledger.upsert_external_evidence("c","PRIMARY_STUDY","8",source="PubMed",title="New unreviewed report",payload={"url":"https://pubmed.ncbi.nlm.nih.gov/8/"})
+        run=DiscoveryRunResult("p",[],[r],["c"],["c"])
+        result=build_discovery_review_package(ledger,run)
+        assert not result["options"]
+        assert result["provisional_options"][0]["qualification_status"]=="PROVISIONAL_BACKUP"
+        dossier=result["provisional_options"][0]["research_dossier"]
+        assert dossier["bibliographic_counts_not_verified_eligible_studies"]["eligible_independent_studies_confirmed"] is None
+        assert dossier["scientific_verification_v2"]["qualification_granted"] is False
+        assert dossier["scientific_verification_v2"]["prior_approval_not_current"] is True

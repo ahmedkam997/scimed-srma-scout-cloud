@@ -196,6 +196,41 @@ class SupabaseJobStore:
                 break
         return output
 
+    def recent_recovery_reports(self, job: DiscoveryJob) -> list[dict[str, Any]]:
+        """Bounded, owner-scoped history of worker-authored decisions only.
+
+        No full dossiers, client token or other owners' results are returned.
+        Legacy reports lacking a worker recovery queue cannot authorize reuse.
+        """
+        owner=job.client_token_hash
+        if len(owner)!=64 or any(c not in "0123456789abcdef" for c in owner) or job.revisit_days<=0:
+            return []
+        cutoff=datetime.now(timezone.utc)-timedelta(days=min(30,job.revisit_days))
+        return self._select({
+            "id":f"neq.{job.id}","client_token_hash":f"eq.{owner}",
+            "specialty":f"eq.{job.specialty}","question_type":f"eq.{job.question_type}",
+            "status":"eq.COMPLETED","completed_at":f"gte.{cutoff.isoformat()}",
+            "result_json->run_summary->>mode":"eq.RCT_FIRST_V1",
+            "select":"id,completed_at,mode:result_json->run_summary->mode,"
+                     "candidate_audits:result_json->run_summary->candidate_audits,"
+                     "resume_queue:result_json->run_summary->resume_queue,"
+                     "topic_history:result_json->run_summary->topic_history",
+            "order":"completed_at.desc,id.desc","limit":"5"})
+
+    def load_owner_recovery_checkpoint(self, job: DiscoveryJob, source_job_id: str, step_key: str) -> dict | None:
+        """Recheck ownership and scope before reading any historical checkpoint."""
+        owner=job.client_token_hash
+        if (len(owner)!=64 or any(c not in "0123456789abcdef" for c in owner)
+                or source_job_id==job.id or job.revisit_days<=0):
+            return None
+        cutoff=datetime.now(timezone.utc)-timedelta(days=min(30,job.revisit_days))
+        rows=self._select({"id":f"eq.{source_job_id}","client_token_hash":f"eq.{owner}",
+            "specialty":f"eq.{job.specialty}","question_type":f"eq.{job.question_type}",
+            "status":"eq.COMPLETED","completed_at":f"gte.{cutoff.isoformat()}",
+            "result_json->run_summary->>mode":"eq.RCT_FIRST_V1","select":"id","limit":"1"})
+        if len(rows)!=1 or rows[0].get("id")!=source_job_id:return None
+        return self.load_step(source_job_id,step_key)
+
     def checkpoint_keys(self, job_id: str) -> list[str]:
         query = urllib.parse.urlencode({"job_id": f"eq.{job_id}", "select": "step_key",
                                         "step_key": "not.like.chunk:v2:*",
