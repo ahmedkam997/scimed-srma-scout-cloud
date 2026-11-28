@@ -260,4 +260,7 @@ def test_stale_signed_snapshot_cannot_be_exported_as_go(tmp_path,monkeypatch):
         result=build_discovery_review_package(ledger,run)
         assert not result["options"]
         assert result["provisional_options"][0]["qualification_status"]=="PROVISIONAL_BACKUP"
-        assert result["provisional_options"][0]["research_dossier"]["bibliographic_counts_not_verified_eligible_studies"]["eligible_independent_studies_confirmed"] is None
+        dossier=result["provisional_options"][0]["research_dossier"]
+        assert dossier["bibliographic_counts_not_verified_eligible_studies"]["eligible_independent_studies_confirmed"] is None
+        assert dossier["scientific_verification_v2"]["qualification_granted"] is False
+        assert dossier["scientific_verification_v2"]["prior_approval_not_current"] is True

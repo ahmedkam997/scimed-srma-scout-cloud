@@ -288,7 +288,7 @@ def build_discovery_review_package(
                 for record in ledger.list_external_evidence(verified.candidate_id, "REGISTRATION")[:5]
             ],
             "preliminary_scoring": dict(metadata.get("discovery_gate_inputs") or {}),
-            "preliminary_scoring_only": bool(metadata.get("discovery_scoring_preliminary_only")),
+            "preliminary_scoring_only": bool(metadata.get("discovery_scoring_preliminary_only")) or verified.candidate_id in stale_qualified_ids,
             "preliminary_scoring_warning": (
                 str(metadata.get("discovery_scoring_preliminary_reason") or "")
                 or "No independent assessment of eligible studies, review overlap or novelty is established."
@@ -366,6 +366,11 @@ def _build_research_dossier(
     v2_packet=build_v2_packet(ledger,candidate)
     v2_pass=(label=='FULLY_QUALIFIED_V2' and v2.get('qualification_granted') is True
              and v2.get('snapshot_sha256')==v2_packet["verification_v2"]["snapshot_sha256"])
+    if v2.get("qualification_granted") is True and not v2_pass:
+        v2={"qualification_granted":False,"prior_approval_not_current":True,
+            "previous_snapshot_sha256":v2.get("snapshot_sha256"),
+            "current_snapshot_sha256":v2_packet["verification_v2"]["snapshot_sha256"],
+            "blockers":["current package has no valid independent adjudication"]}
     return {
         "schema_version": 1,
         "candidate_id": candidate.candidate_id,

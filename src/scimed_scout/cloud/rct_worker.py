@@ -244,6 +244,11 @@ def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=Ad
             from scimed_scout.discovery.scientific_recovery import build_recovery_plan
             package["scientific_recovery"]=build_recovery_plan([package])
             package["cross_run_recovery"]=seed.get("cross_run_recovery") or {"status":"LEGACY_SEED_NO_HISTORY_PLAN","selected":None}
+            package["selection_policy"]={**(package.get("selection_policy") or {}),
+                "minimum_independently_adjudicated_rcts":MIN_FAMILIES,
+                "minimum_trials_with_extractable_outcomes":MIN_FAMILIES,
+                "bibliographic_floor_is_not_qualification":True,
+                "independent_adjudication_required":True}
             package["topic_review_prompt"] += "\n\n"+PROMPT
             package["review_instructions"]=("V2 qualified options require trusted dual-reviewer adjudication and all gates. Provisional options remain unqualified.\n" if qualified else "RCT evidence-first discovery shortlist: no automatically confirmed independent trials. Assess the dossiers independently before registration.\n")+PROMPT
             package["weighted_assessment_comparison"]=compare_assessments([(c.candidate_id,(ledger.get_candidate(c.candidate_id).metadata or {})["opportunity_mcda"]["assessment"]) for c in candidates])
