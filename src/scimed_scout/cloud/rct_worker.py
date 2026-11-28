@@ -201,6 +201,8 @@ def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=Ad
             desired=min(3,job.final_options)
             run=DiscoveryRunResult(job.id,ranked,checked,qualified[:desired],qualified,desired)
             package=build_discovery_review_package(ledger,run)
+            from scimed_scout.discovery.scientific_recovery import build_recovery_plan
+            package["scientific_recovery"]=build_recovery_plan([package])
             package["topic_review_prompt"] += "\n\n"+PROMPT
             package["review_instructions"]="RCT evidence-first discovery shortlist: no automatically confirmed independent trials. Assess the dossiers independently before registration.\n"+PROMPT
             package["weighted_assessment_comparison"]=compare_assessments([(c.candidate_id,(ledger.get_candidate(c.candidate_id).metadata or {})["opportunity_mcda"]["assessment"]) for c in candidates])
