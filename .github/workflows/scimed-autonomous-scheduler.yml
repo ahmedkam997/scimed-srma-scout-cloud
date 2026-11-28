@@ -108,14 +108,24 @@ jobs:
           path: worker-output/worker-state.json
           if-no-files-found: error
           retention-days: 14
+      - name: Checkout reviewed handoff utility without changing pinned researcher
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          path: handoff-tools
+          persist-credentials: false
+      - name: Bind public packet to its exact source-evidence artifact
+        run: |
+          python handoff-tools/scripts/scimed_scheduler_handoff.py worker-output/report.json worker-output/source-evidence.json --worker-ref "$WORKER_REF" --run-id "$GITHUB_RUN_ID" --output worker-output/handoff.json
       - name: Bound short-lived evidence artifact
         run: |
-          test "$(du -b worker-output/report.json worker-output/source-evidence.json | awk '{s+=$1} END{print s}')" -le 10485760
+          test "$(du -b worker-output/report.json worker-output/source-evidence.json worker-output/handoff.json | awk '{s+=$1} END{print s}')" -le 10485760
       - uses: actions/upload-artifact@v6
         with:
           name: scimed-autonomous-evidence
           path: |
             worker-output/report.json
             worker-output/source-evidence.json
+            worker-output/handoff.json
           retention-days: 3
           if-no-files-found: error

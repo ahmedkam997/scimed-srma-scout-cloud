@@ -1,0 +1,45 @@
+name: scheduler-handoff-live-control
+on:
+  push:
+    branches: ['research/cross-run-recovery-v2']
+    paths:
+      - 'scripts/scimed_scheduler_handoff.py'
+      - 'scripts/scimed_private_review.py'
+      - '.github/workflows/scheduler-handoff-live-control.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  artifact:
+    if: github.repository == 'ahmedkam997/scimed-srma-scout-cloud'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e '.[dev]'
+      - run: pytest -q tests/test_scheduler_handoff.py
+      - name: Reconstruct real scheduled provisional packet without reviewer keys
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46130710643" | jq -e --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name==$repo and .conclusion=="success"' >/dev/null
+          gh run download 46130710643 --repo "$GITHUB_REPOSITORY" --name scimed-autonomous-evidence --dir "$RUNNER_TEMP/public-packet"
+          python -m scripts.scimed_scheduler_handoff "$RUNNER_TEMP/public-packet/report.json" "$RUNNER_TEMP/public-packet/source-evidence.json" --worker-ref f5fdf0d1634f9a2bf5d817836b34172a161cbcc6 --run-id 46130710643 --output "$RUNNER_TEMP/handoff.json"
+          python -m scripts.scimed_private_review import-packet "$RUNNER_TEMP/public-packet/report.json" "$RUNNER_TEMP/public-packet/source-evidence.json" "$RUNNER_TEMP/handoff.json" "$RUNNER_TEMP/private.sqlite" --output "$RUNNER_TEMP/reconstructed.json"
+          python - <<'PY'
+          import os,json
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])
+          a=json.loads((root/"handoff.json").read_text())
+          b=json.loads((root/"reconstructed.json").read_text())
+          assert a["snapshot_sha256"]==b["verification_v2"]["snapshot_sha256"]
+          assert b["qualification_granted"] is False
+          print("LIVE_SCHEDULER_HANDOFF",json.dumps({"snapshot_reproduced":True,"primary_report_count":b["primary_report_count"],"competitor_count":b["competitor_count"],"qualification_granted":False}))
+          PY
