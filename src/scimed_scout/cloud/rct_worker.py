@@ -121,6 +121,9 @@ def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=Ad
             result_json={"checkpoint":{"stage":"RCT_EVIDENCE_TRIAGE","verified":False,"candidates":drafts,"rct_first":seed}})
     try:provider=BoundedProvider(router_factory())
     except (RuntimeError,ValueError):provider=None
+    from scimed_scout.discovery.scientific_verification_v2 import TrustedDirectory
+    try:trusted_verifier=TrustedDirectory.from_env()
+    except (OSError,ValueError,TypeError):trusted_verifier=None
     clients=clients if clients is not None else build_default_source_clients()
     # Only one comparison per population/intervention cell at deep stage;
     # all others remain exported, not declared scientifically rejected.
@@ -155,7 +158,7 @@ def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=Ad
                     result=restore_audit(ledger,previous,job.id,c.candidate_id)
                     restored_count+=1
                     restored=ledger.get_candidate(c.candidate_id)
-                    if result.candidate_status!=CandidateStatus.QUALIFIED and not recovery_reasons(result,restored.metadata or {}):
+                    if trusted_verifier is None and result.candidate_status!=CandidateStatus.QUALIFIED and not recovery_reasons(result,restored.metadata or {}):
                         checked.append(result);reused_without_recheck+=1;continue
                     recovery_count+=1
                     # Retry restores source records and cached assessments rather
@@ -178,7 +181,7 @@ def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=Ad
                 scoring=ReservedScoring(provider) if provider else None
                 engine=ReviewDiscoveryOrchestrator(ledger,clients,novelty_service=novelty,scoring_service=scoring,
                     cancellation_check=check,progress_callback=lambda pct,stage,msg:store.update_job(job.id,message=f"Topic {i}/{len(selected)}: {msg}") if pct==-1 else None,require_pico_signals=True,optimize_literature_queries=True,adaptive_search=True,
-                    adaptive_retrieval=True,strict_rct_minimum=MIN_FAMILIES)
+                    adaptive_retrieval=True,strict_rct_minimum=MIN_FAMILIES,scientific_verifier=trusted_verifier)
                 result=engine.verify_candidate(c.candidate_id,ranking_score=rank.score,limit_per_query=min(12,job.limit_per_query),recover_only=bool(previous))
                 assessed=ledger.get_candidate(c.candidate_id)
                 assessed.metadata["opportunity_mcda"]=profile(assessed,ledger.list_external_evidence(c.candidate_id,"PUBLISHED_REVIEW"),opportunity=assessed.metadata.get("discovery_review_opportunity"),scorecard=assessed.metadata.get("discovery_gate_inputs"),primary_records=ledger.list_external_evidence(c.candidate_id,"PRIMARY_STUDY"))
@@ -204,7 +207,7 @@ def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=Ad
             from scimed_scout.discovery.scientific_recovery import build_recovery_plan
             package["scientific_recovery"]=build_recovery_plan([package])
             package["topic_review_prompt"] += "\n\n"+PROMPT
-            package["review_instructions"]="RCT evidence-first discovery shortlist: no automatically confirmed independent trials. Assess the dossiers independently before registration.\n"+PROMPT
+            package["review_instructions"]=("V2 qualified options require trusted dual-reviewer adjudication and all gates. Provisional options remain unqualified.\n" if qualified else "RCT evidence-first discovery shortlist: no automatically confirmed independent trials. Assess the dossiers independently before registration.\n")+PROMPT
             package["weighted_assessment_comparison"]=compare_assessments([(c.candidate_id,(ledger.get_candidate(c.candidate_id).metadata or {})["opportunity_mcda"]["assessment"]) for c in candidates])
             ids={x.candidate_id for x in checked}
             package["unverified_generated_options"]=[_draft(c) for c in candidates if c.candidate_id not in ids]
