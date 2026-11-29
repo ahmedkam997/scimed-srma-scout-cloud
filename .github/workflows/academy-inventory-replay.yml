@@ -1,0 +1,32 @@
+name: academy-inventory-replay
+on:
+  push:
+    branches: [main, 'research/academy-prospective-validation']
+    paths:
+      - 'src/scimed_scout/academy/inventory_replay.py'
+      - 'src/scimed_scout/discovery/pubmed_id_inventory.py'
+      - '.github/workflows/academy-inventory-replay.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bounded-inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
+      SCIMED_CONTACT_EMAIL: ${{ secrets.SCIMED_CONTACT_EMAIL }}
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: python -m pip install -e '.[dev]'
+      - run: python -m pytest -q tests/test_pubmed_id_inventory.py tests/test_academy_inventory_replay.py
+      - run: python -m scimed_scout.academy.inventory_replay --output academy-id-replay.json
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: academy-id-enumeration-replay
+          path: academy-id-replay.json
+          retention-days: 14
