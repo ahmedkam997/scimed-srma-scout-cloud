@@ -1,0 +1,30 @@
+name: prospective-production-canary
+on:
+  push:
+    branches: ['research/prospective-production-canary']
+    paths:
+      - 'scripts/production_discovery_canary.py'
+      - '.github/workflows/prospective-production-canary.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: scimed-prospective-production-canary
+  cancel-in-progress: false
+jobs:
+  one-isolated-job:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: python -m py_compile scripts/production_discovery_canary.py scripts/production_resume_canary.py
+      - run: python -m scripts.production_discovery_canary
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: prospective-production-canary
+          path: production-discovery-canary.json
+          retention-days: 14
