@@ -23,7 +23,7 @@ def canonical(value):
 def digest(value):return hashlib.sha256(canonical(value)).hexdigest()
 def snapshot(ledger,candidate):
     rows={k:ledger.list_external_evidence(candidate.candidate_id,k) for k in ("PRIMARY_STUDY","PUBLISHED_REVIEW","REGISTRATION","OTHER","ONGOING_STUDY")}
-    other=[r for r in rows["OTHER"] if (r.get("payload") or {}).get("originally_requested_evidence_type") in ("PUBLISHED_REVIEW","REGISTRATION")]
+    other=[r for r in rows["OTHER"] if (r.get("payload") or {}).get("originally_requested_evidence_type") in ("PUBLISHED_REVIEW","REGISTRATION","SUPPLEMENTARY_DISCOVERY")]
     primary_other=[r for r in rows["OTHER"] if (r.get("payload") or {}).get("originally_requested_evidence_type")=="PRIMARY_STUDY"]
     packet=build(candidate,rows["PRIMARY_STUDY"]+primary_other,rows["PUBLISHED_REVIEW"],rows["REGISTRATION"],ambiguous=other)
     # Bind all actual retrieved source data, not just titles/identifiers.
