@@ -789,8 +789,12 @@ class ReviewDiscoveryOrchestrator:
             for key in ("abstractText", "pubtype", "trial_registration_ids", "pubmed_efetch_identity"):
                 if previous_metadata.get(key):
                     new_metadata[key] = previous_metadata[key]
+        history=previous.get("requested_evidence_type_history") or []
+        if not isinstance(history,list):history=[]
+        requests=sorted({x for x in [*history,previous.get("originally_requested_evidence_type"),originally_requested or evidence_type] if isinstance(x,str) and x})
         payload = {
             **previous,
+            "requested_evidence_type_history":requests,
             "url": record.url or previous.get("url", ""),
             "year": record.year if record.year is not None else previous.get("year"),
             "doi": record.doi or previous.get("doi", ""),

@@ -146,3 +146,13 @@ def test_real_checkpoint_reused_inside_worker_without_rebinding_old_approval(tmp
     assert out["run_summary"]["resume_audit"]["restored_candidate_audits"]==1
     assert out["run_summary"]["ai_telemetry"]["logical_requests"]==0
     assert checkpoint["candidate"]["project_id"]=="OLD"
+
+
+def test_historical_collision_snapshot_requires_fresh_retrieval():
+    r,a=example()
+    a["evidence"]=[
+        {"candidate_id":"C","evidence_type":"PRIMARY_STUDY","source_record_id":"123","source":"PubMed"},
+        {"candidate_id":"C","evidence_type":"PRIMARY_STUDY","source_record_id":"123","source":"Europe PMC"}]
+    seed,checkpoint=prepare(rank_history([r])[0],a,"NEW")
+    assert checkpoint is None
+    assert seed["metadata"]["cross_run_recovery"]["mode"]=="FRESH_RETRIEVAL_LEGACY"

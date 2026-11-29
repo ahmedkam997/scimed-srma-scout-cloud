@@ -31,3 +31,23 @@ def test_legacy_supplementary_ambiguous_hit_requires_competitor_disposition(tmp_
         assert pkt["competitor_count"]==1
         assert pkt["competitor_index"][0]["kind"]=="UNCLASSIFIED"
         assert not pkt["qualification_granted"]
+
+
+def test_repeat_requests_cannot_hide_an_ambiguous_competitor(tmp_path):
+    with SQLiteLedger(tmp_path/"ledger.sqlite") as l:
+        l.upsert_project(ProjectRecord("p","Cardiology","EFFECTIVENESS"))
+        c=CandidateRecord("c","p","test","Cardiology")
+        l.upsert_candidate(c)
+        engine=ReviewDiscoveryOrchestrator(l,[])
+        record=SearchRecord("PubMed","123","Unclassified review protocol")
+        engine._store_record("c","OTHER",record,"review query","review",originally_requested="PUBLISHED_REVIEW")
+        engine._store_record("c","OTHER",record,"primary query","primary",originally_requested="PRIMARY_STUDY")
+        packet=snapshot(l,c)
+        assert packet["competitor_count"]==1 and packet["primary_report_count"]==0
+
+def test_legacy_checkpoint_with_shared_source_id_is_quarantined():
+    from scimed_scout.cloud.checkpoints import payload_identity_uncertain
+    rows=[{"evidence_type":"PRIMARY_STUDY","source_record_id":"123","source":s} for s in ("PubMed","Europe PMC")]
+    assert payload_identity_uncertain({"evidence":rows})
+    assert not payload_identity_uncertain({"evidence":rows,"source_payload_identity_version":1})
+    assert not payload_identity_uncertain({"evidence":rows[:1]})

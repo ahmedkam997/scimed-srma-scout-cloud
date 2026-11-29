@@ -27,11 +27,28 @@ def draft_from_saved(row, project_id):
     )
 
 
+def payload_identity_uncertain(snapshot):
+    """Legacy payload merge matched record ID without source.
+    Shared IDs are not proof of corruption, but old mixed-source snapshots
+    cannot be safely reused as authoritative evidence. New writer is v1.
+    """
+    if snapshot.get("source_payload_identity_version")==1:
+        return False
+    sources={}
+    for row in snapshot.get("evidence",[]):
+        key=(row.get("evidence_type"),str(row.get("source_record_id") or ""))
+        source=row.get("source")
+        if key in sources and sources[key]!=source:
+            return True
+        sources[key]=source
+    return False
+
+
 def audit_snapshot(ledger, item):
     cid = item.candidate_id
     candidate = ledger.get_candidate(cid)
     return {
-        "version": 1, "evidence_identity_schema": 4, "legacy_evidence_collision_risk": ledger.evidence_identity_legacy_risk(cid), "candidate": asdict(candidate), "result": asdict(item),
+        "version": 1, "evidence_identity_schema": 4, "source_payload_identity_version": 1, "legacy_evidence_collision_risk": ledger.evidence_identity_legacy_risk(cid), "candidate": asdict(candidate), "result": asdict(item),
         "evidence": ledger.list_external_evidence(cid),
         "search_log": [asdict(x) for x in ledger.list_search_log(cid)],
         "decisions": [asdict(x) for x in ledger.list_decisions(cid)],
@@ -40,6 +57,8 @@ def audit_snapshot(ledger, item):
 
 
 def restore_audit(ledger, snapshot, project_id, candidate_id):
+    if payload_identity_uncertain(snapshot):
+        raise ValueError("Uncertain legacy cross-source payload identity: fresh retrieval required")
     raw = dict(snapshot["candidate"])
     data = dict(snapshot["result"])
     if (snapshot.get("version") != 1 or raw["project_id"] != project_id

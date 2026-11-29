@@ -418,6 +418,10 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                     continue
                 snapshot = store.load_step(job.id, key)
                 if snapshot:
+                    from .checkpoints import payload_identity_uncertain
+                    if payload_identity_uncertain(snapshot):
+                        store.save_step(job.id,"quarantine:payload-v1:"+cid,snapshot)
+                        continue
                     resumed.append(restore_audit(ledger, snapshot, project_id, cid))
             print(json.dumps({"status": "AUDITS_RESTORED", "job_id": job.id, "count": len(resumed)}), flush=True)
             completed_audits = {item.candidate_id: {
