@@ -1,0 +1,99 @@
+{
+  "schema": "SCIMED_FAILURE_RECOVERY_LOG_V1",
+  "date": "2026-11-29",
+  "scope": "Public development and aggregate operational evidence only; no private owner records",
+  "events": [
+    {
+      "id": "SRC-PAYLOAD-001",
+      "failure": "Same source_record_id in different providers could inherit foreign payload even with source-aware SQLite key",
+      "recovery": "Match both provider and ID. Quarantine old mixed-source checkpoints and re-retrieve from seed.",
+      "status": "CODE_AND_REGRESSION_PASSED",
+      "commits": [
+        "3bea4a6c8fb7bc988fb9922c51125dcc4f7e7489",
+        "7f38111f7b009d9aa72bc793bf269e4b9d7cc01f"
+      ],
+      "tests": [
+        46253356661,
+        46253723277
+      ]
+    },
+    {
+      "id": "COMP-PROVENANCE-002",
+      "failure": "Supplemental ambiguous review hits or later search type could omit competitor from adjudication index",
+      "recovery": "Preserve request history and include ambiguous reviews for disposition",
+      "status": "CODE_AND_REGRESSION_PASSED",
+      "tests": [
+        46253356661,
+        46253723277
+      ]
+    },
+    {
+      "id": "HSSS-BUDGET-003",
+      "failure": "Broad filter expands inventory cost without extra known references in two development cases",
+      "recovery": "Do not replace baseline by default; retain explicit benchmark route",
+      "status": "LIVE_COMPARISON_COMPLETE",
+      "tests": [
+        46253472071
+      ]
+    },
+    {
+      "id": "PFA-2026",
+      "question": "Pulsed field versus thermal ablation in paroxysmal AF",
+      "decision": "DEPRIORITIZE_NOT_QUALIFIED",
+      "reason": "Direct RCT review searched through 2026-10-13 and another contemporary RCT synthesis on 2026-11-23; four trials reported in first review. No verified post-cutoff high gain or seven eligible independent populations. ADVENT-LTO is follow-up, not independent trial.",
+      "sources": [
+        "https://pubmed.ncbi.nlm.nih.gov/43074157/",
+        "https://pubmed.ncbi.nlm.nih.gov/43070203/",
+        "https://www.nature.com/articles/s41591-026-04246-4"
+      ],
+      "remaining": "Do not revisit absent genuinely decision-changing evidence."
+    },
+    {
+      "id": "IVL-2026",
+      "question": "Intravascular lithotripsy versus rotational atherectomy",
+      "decision": "DEPRIORITIZE_NOT_QUALIFIED",
+      "reason": "Direct RCT meta-analysis searched through September 2026. VICTORY compares IVL with super-high-pressure balloon rather than RA; cannot count as direct RA trial.",
+      "sources": [
+        "https://pubmed.ncbi.nlm.nih.gov/42982318/",
+        "https://pubmed.ncbi.nlm.nih.gov/42967312/",
+        "https://doi.org/10.1016/j.jacc.2026.09.016"
+      ]
+    },
+    {
+      "id": "TRI-2026",
+      "question": "Transcatheter edge-to-edge tricuspid repair versus medical therapy",
+      "decision": "DEPRIORITIZE_NOT_QUALIFIED",
+      "reason": "Recent network review contains three RCTs across different intervention classes (two T-TEER trials); new TRI-FR report is secondary follow-up. Seven independent direct trials not established.",
+      "sources": [
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC13465960/",
+        "https://pubmed.ncbi.nlm.nih.gov/43074159/"
+      ]
+    },
+    {
+      "id": "ADP-2026",
+      "question": "Angiography-derived versus wire-based physiology in CAD",
+      "decision": "DEPRIORITIZE_NOT_QUALIFIED",
+      "reason": "Direct RCT review with April 12 2026 cutoff; new information gain not established.",
+      "sources": [
+        "https://pubmed.ncbi.nlm.nih.gov/42683926/"
+      ]
+    },
+    {
+      "id": "ACADEMY-004",
+      "failure": "No independently signed benchmark cases or live final qualification",
+      "recovery": "Prepare source-linked packets, recruit independent reviewers, retain private blinded test set >=30",
+      "status": "OPEN_EXTERNAL_ADJUDICATION_DEPENDENCY"
+    },
+    {
+      "id": "COMP-ALIAS-005",
+      "failure": "Expanded literal-query benchmark improved known-reference retrieval, but adding aliases to the existing adaptive path yielded 6/9 both and 68→104 records",
+      "recovery": "Reject default enablement; retain explicit opt-in experiment and existing focused query",
+      "status": "LIVE_COMPARISON_PASSED_DEFAULT_OFF",
+      "tests": [
+        46253947409,
+        46254500696,
+        46254500646
+      ]
+    }
+  ]
+}

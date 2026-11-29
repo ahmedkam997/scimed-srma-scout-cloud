@@ -1,0 +1,10 @@
+# Scientific validation report
+Status: INCOMPLETE, development controls only.
+Known positive report retrieval: 12/12 statin and 3/3 aspirin full legacy/HSSS inventories; denominators are selected known references, not a complete set of independent eligible RCTs. HSSS statin broad inventory required 11 partition calls vs one legacy call. See PERFORMANCE_COMPARISON.csv and workflow 46253472071.
+Earlier ASReview Muthu and Cohen simulations are oracle-assisted closed-corpus screening workload estimates, not RCT sensitivity, PICO precision or topic novelty accuracy. ACE u3 outperformed u4 on both seeds; statins one seed favored u4. No automatic stop or exclusion introduced.
+Current cardiac direct searches found recent overlap for PFA, IVL/RA, angiography-derived physiology and limited independent trial evidence for tricuspid TEER. See FAILURE_AND_RECOVERY_LOG.json. No candidate passed all gates. Search was targeted public discovery, not exhaustive competitor or registry clearance.
+Held-out test casebook remains empty; source-linked case labels require two actual independent reviewers, minimum 30 signed test cases in all three classes. Do not publish keys or labels. RCT sensitivity/precision, PICO extraction accuracy, trial-family accuracy, true competitor recall, false novelty/qualification rate and cost per qualified candidate: NOT ESTIMABLE.
+No QUALIFIED_SRMA_DOSSIER.md generated. Existing seven independent RCTs, seven usable outcomes, scientific gates, novelty and MCDA floors and trusted V2 requirements retained.
+
+## Competitor controls
+Two-source exposed benchmark: literal 6/9, expanded 8/9, on the same 40-result-per-source cap. In the actual adaptive PubMed path, adding a 25-slot alias search to the existing focused sample recovered no additional known references (6/9 both) and increased total unique-within-case records from 68 to 104. It is disabled by default. Neither test proves clinical novelty or complete competitor coverage. Sources: runs 46253947409 and 46254500696.

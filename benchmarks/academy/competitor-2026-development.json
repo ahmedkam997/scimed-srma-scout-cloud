@@ -1,0 +1,71 @@
+{
+  "scope": "EXPOSED_DEVELOPMENT_ONLY",
+  "qualification_granted": false,
+  "cases": [
+    {
+      "id": "pfa-thermal",
+      "population": "Paroxysmal atrial fibrillation",
+      "intervention": "Pulsed field ablation",
+      "comparator": "Thermal ablation",
+      "terms": [
+        "pulsed field ablation",
+        "pulsed-field ablation",
+        "PFA"
+      ],
+      "pop_terms": [
+        "atrial fibrillation",
+        "paroxysmal atrial fibrillation"
+      ],
+      "references": [
+        "43074157",
+        "43070203",
+        "42626009",
+        "41714974",
+        "41651311"
+      ],
+      "disposition": "DEPRIORITIZE_DIRECT_RECENT_OVERLAP"
+    },
+    {
+      "id": "ivl-rotational-atherectomy",
+      "population": "Calcified coronary lesions",
+      "intervention": "Intravascular lithotripsy",
+      "comparator": "Rotational atherectomy",
+      "terms": [
+        "intravascular lithotripsy",
+        "IVL",
+        "coronary lithotripsy"
+      ],
+      "pop_terms": [
+        "calcified coronary",
+        "coronary calcification",
+        "calcified coronary lesions"
+      ],
+      "references": [
+        "42982318",
+        "42967312"
+      ],
+      "disposition": "DEPRIORITIZE_DIRECT_RECENT_OVERLAP"
+    },
+    {
+      "id": "tricuspid-teer-medical",
+      "population": "Severe tricuspid regurgitation",
+      "intervention": "Transcatheter edge-to-edge repair",
+      "comparator": "Optimal medical therapy",
+      "terms": [
+        "transcatheter edge-to-edge repair",
+        "tricuspid transcatheter intervention",
+        "T-TEER",
+        "tricuspid valve intervention"
+      ],
+      "pop_terms": [
+        "tricuspid regurgitation",
+        "tricuspid insufficiency"
+      ],
+      "references": [
+        "42249500",
+        "42103202"
+      ],
+      "disposition": "DEPRIORITIZE_INSUFFICIENT_INDEPENDENT_FAMILIES_ESTABLISHED"
+    }
+  ]
+}

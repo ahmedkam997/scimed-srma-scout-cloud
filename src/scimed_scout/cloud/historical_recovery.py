@@ -87,7 +87,9 @@ def prepare(plan, audit, job_id):
     seed=deepcopy(raw);seed["project_id"]=job_id;seed["status"]="DISCOVERED"
     seed["metadata"]={"rct_first":deepcopy(rct),"evidence_preflight":deepcopy(meta.get("evidence_preflight") or {}),
                       "cross_run_recovery":marker}
-    if audit.get("evidence_identity_schema")!=4 or audit.get("legacy_evidence_collision_risk") is not False:
+    from .checkpoints import payload_identity_uncertain
+    if (audit.get("evidence_identity_schema")!=4 or audit.get("legacy_evidence_collision_risk") is not False
+            or payload_identity_uncertain(audit)):
         marker["mode"]="FRESH_RETRIEVAL_LEGACY"
         return seed,None
     for row in audit.get("search_log",[]):

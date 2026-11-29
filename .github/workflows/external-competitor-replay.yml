@@ -1,0 +1,33 @@
+name: external-competitor-replay
+on:
+  push:
+    branches: [main, 'research/external-evidence-integrity']
+    paths:
+      - 'src/scimed_scout/academy/competitor_replay.py'
+      - 'benchmarks/academy/competitor-2026-development.json'
+      - 'tests/test_external_competitor_replay.py'
+      - '.github/workflows/external-competitor-replay.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    env:
+      NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
+      SCIMED_CONTACT_EMAIL: ${{ secrets.SCIMED_CONTACT_EMAIL }}
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: python -m pip install -e '.[dev]'
+      - run: python -m pytest -q tests/test_external_competitor_replay.py
+      - run: python -m scimed_scout.academy.competitor_replay --output competitor-replay.json
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: external-competitor-replay
+          path: competitor-replay.json
+          retention-days: 14

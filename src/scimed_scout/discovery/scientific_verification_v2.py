@@ -23,8 +23,13 @@ def canonical(value):
 def digest(value):return hashlib.sha256(canonical(value)).hexdigest()
 def snapshot(ledger,candidate):
     rows={k:ledger.list_external_evidence(candidate.candidate_id,k) for k in ("PRIMARY_STUDY","PUBLISHED_REVIEW","REGISTRATION","OTHER","ONGOING_STUDY")}
-    other=[r for r in rows["OTHER"] if (r.get("payload") or {}).get("originally_requested_evidence_type") in ("PUBLISHED_REVIEW","REGISTRATION")]
-    primary_other=[r for r in rows["OTHER"] if (r.get("payload") or {}).get("originally_requested_evidence_type")=="PRIMARY_STUDY"]
+    def requested_types(row):
+        p=row.get("payload") or {}
+        history=p.get("requested_evidence_type_history")
+        return {x for x in [p.get("originally_requested_evidence_type"),*(history if isinstance(history,list) else [])] if isinstance(x,str)}
+    competitor_types={"PUBLISHED_REVIEW","REGISTRATION","SUPPLEMENTARY_DISCOVERY"}
+    other=[r for r in rows["OTHER"] if requested_types(r)&competitor_types]
+    primary_other=[r for r in rows["OTHER"] if "PRIMARY_STUDY" in requested_types(r) and not requested_types(r)&competitor_types]
     packet=build(candidate,rows["PRIMARY_STUDY"]+primary_other,rows["PUBLISHED_REVIEW"],rows["REGISTRATION"],ambiguous=other)
     # Bind all actual retrieved source data, not just titles/identifiers.
     # Exclude changing semantic inference and derived metadata from content hash,

@@ -734,7 +734,7 @@ class ReviewDiscoveryOrchestrator:
                     if citation=="CONFIRMED_REVIEW_CUE":
                         record_type="PUBLISHED_REVIEW" if (review_intervention_citation_signal(candidate,record)!="NO_INTERVENTION_MENTION_IN_REVIEW_CITATION_MANUAL_CHECK" or record.source in ("PubMed","Europe PMC")) else "OTHER"
                     else:record_type="PRIMARY_STUDY"
-                self._store_record(candidate.candidate_id,record_type,record,(record.metadata.get("adaptive_pubmed") or {}).get("query",report.get("query","")),"ADAPTIVE_PUBMED",classification=citation,originally_requested="SUPPLEMENTARY_DISCOVERY")
+                self._store_record(candidate.candidate_id,record_type,record,(record.metadata.get("adaptive_pubmed") or {}).get("query",report.get("query","")),"ADAPTIVE_PUBMED",classification=citation,originally_requested="PUBLISHED_REVIEW" if purpose=="REVIEW" else "PRIMARY_STUDY")
         candidate=self.ledger.get_candidate(candidate.candidate_id) or candidate
         candidate.metadata={**(candidate.metadata or {}),"adaptive_retrieval_audit":audits}
         self.ledger.upsert_candidate(candidate)
@@ -781,7 +781,7 @@ class ReviewDiscoveryOrchestrator:
         query: str, purpose: str, *,
         classification: str = "", originally_requested: str = "",
     ) -> None:
-        existing = next((item for item in self.ledger.list_external_evidence(candidate_id, evidence_type) if str(item.get("source_record_id") or "") == str(record.record_id)), None)
+        existing = next((item for item in self.ledger.list_external_evidence(candidate_id, evidence_type) if item.get("source")==record.source and str(item.get("source_record_id") or "") == str(record.record_id)), None)
         previous = dict((existing or {}).get("payload") or {})
         previous_metadata = previous.get("metadata") if isinstance(previous.get("metadata"), dict) else {}
         new_metadata = dict(record.metadata) if isinstance(record.metadata, dict) else {}
@@ -789,8 +789,12 @@ class ReviewDiscoveryOrchestrator:
             for key in ("abstractText", "pubtype", "trial_registration_ids", "pubmed_efetch_identity"):
                 if previous_metadata.get(key):
                     new_metadata[key] = previous_metadata[key]
+        history=previous.get("requested_evidence_type_history") or []
+        if not isinstance(history,list):history=[]
+        requests=sorted({x for x in [*history,previous.get("originally_requested_evidence_type"),originally_requested or evidence_type] if isinstance(x,str) and x})
         payload = {
             **previous,
+            "requested_evidence_type_history":requests,
             "url": record.url or previous.get("url", ""),
             "year": record.year if record.year is not None else previous.get("year"),
             "doi": record.doi or previous.get("doi", ""),

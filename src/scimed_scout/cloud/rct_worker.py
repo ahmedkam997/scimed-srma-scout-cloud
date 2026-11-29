@@ -184,6 +184,13 @@ def process_rct_job(job,store,*,collector=collect,clients=None,router_factory=Ad
                 rank=RankingResult(c.candidate_id,float(c.metadata["rct_first"]["family_leads"]),("Observed comparison-family lead count; not eligible trial count",));ranked.append(rank)
                 previous=store.load_step(job.id,AUDIT+c.candidate_id)
                 if previous:
+                    from .checkpoints import payload_identity_uncertain
+                    if payload_identity_uncertain(previous):
+                        # Preserve the old checkpoint separately for audit, then
+                        # perform a fresh search from the original scoped seed.
+                        store.save_step(job.id,"quarantine:payload-v1:"+c.candidate_id,previous)
+                        previous=None
+                if previous:
                     result=restore_audit(ledger,previous,job.id,c.candidate_id)
                     restored_count+=1
                     restored=ledger.get_candidate(c.candidate_id)

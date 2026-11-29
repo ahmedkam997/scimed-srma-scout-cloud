@@ -51,7 +51,7 @@ def adaptive_query(candidate,purpose,legacy):
         return ""
     return focused_query(candidate,"PubMed",purpose) or (queries[0] if queries else "")
 
-def collect(candidate,purpose,legacy,baseline,client,*,initial_limit=12,base_access=True,cancellation_check=None):
+def collect(candidate,purpose,legacy,baseline,client,*,initial_limit=12,base_access=True,cancellation_check=None,review_alias_supplement=False):
     if purpose not in ("PRIMARY","REVIEW"):raise ValueError("invalid purpose")
     target=TARGET_PRIMARY if purpose=="PRIMARY" else TARGET_REVIEW
     initial=lead_count(candidate,purpose,baseline,[])
@@ -118,4 +118,29 @@ def collect(candidate,purpose,legacy,baseline,client,*,initial_limit=12,base_acc
     else:
         report["status"]="BUDGET_EXHAUSTED"
     if not report["attempts"]:report["status"]="INITIAL_DEPTH_AT_CAP"
+    # Keep the focused sample. One curated additional review-only route is
+    # allowed for a known scope, never after access failure or beyond 50 unique
+    # records. This is priority retrieval, not mandatory coverage clearance.
+    if review_alias_supplement and purpose=="REVIEW" and report["status"]!="SUPPLEMENTARY_ACCESS_UNRESOLVED":
+        from .review_aliases import expanded_review_query
+        expanded=expanded_review_query(candidate)
+        slots=min(25,MAX_UNIQUE-len(records))
+        if expanded and expanded!=query and slots>0:
+            if cancellation_check:cancellation_check()
+            report["source_calls"]+=1
+            try:
+                extra=ranked.search(expanded,limit=slots)
+            except Exception as e:
+                report["attempts"].append({"query":expanded,"limit":slots,"strategy":"REVIEW_ALIAS_SUPPLEMENT","status":"ACCESS_FAILED","error_type":type(e).__name__})
+                report["status"]="SUPPLEMENTARY_ACCESS_UNRESOLVED"
+            else:
+                added=0
+                for i,record in enumerate(extra.records,1):
+                    if not record.title.strip() or record.record_id in records or len(records)>=MAX_UNIQUE:continue
+                    records[record.record_id]=replace(record,metadata={**(record.metadata or {}),"adaptive_pubmed":{"query":expanded,"sort":"relevance","depth":slots,"rank":i,"eligibility_verified":False}})
+                    added+=1
+                report["attempts"].append({"query":expanded,"limit":slots,"strategy":"REVIEW_ALIAS_SUPPLEMENT","status":extra.status.value,"reported":extra.total_count,"retrieved":len(extra.records),"new_unique":added})
+                report.update(records=len(records),final_cues=lead_count(candidate,purpose,baseline,list(records.values())))
+                if extra.status not in (SourceStatus.SEARCHED_POSITIVE,SourceStatus.SEARCHED_NEGATIVE):
+                    report["status"]="SUPPLEMENTARY_ACCESS_UNRESOLVED"
     return report,list(records.values())
