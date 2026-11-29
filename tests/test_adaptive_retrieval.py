@@ -70,3 +70,31 @@ def test_broad_query_spends_remaining_slots_on_design_refinement():
     assert len(records)==50 and len(stub.calls)==2
     assert stub.calls[1][1]==25 and "randomized controlled trial[pt]" in stub.calls[1][0]
     assert audit["attempts"][-1]["strategy"]=="DESIGN_PRIORITIZED"
+
+
+def test_review_alias_supplement_preserves_original_and_bounds_records():
+    class ReviewStub(Stub):
+        def search(self,q,*,limit):
+            self.calls.append((q,limit))
+            start=0 if len(self.calls)==1 else 20
+            return SearchResult(self.name,q,SourceStatus.SEARCHED_POSITIVE,
+                [SearchRecord(self.name,str(i),"Review report") for i in range(start,start+limit)],100)
+    c=candidate("Adults with paroxysmal atrial fibrillation","Pulsed field ablation")
+    stub=ReviewStub();audit,rows=collect(c,"REVIEW",("legacy",),[],stub)
+    assert len(stub.calls)==2 and [x[1] for x in stub.calls]==[25,25]
+    assert "pulse field ablation" in stub.calls[1][0]
+    assert len(rows)==45 and rows[0].record_id=="0" and rows[-1].record_id=="44"
+    assert audit["attempts"][-1]["strategy"]=="REVIEW_ALIAS_SUPPLEMENT"
+    assert not audit["coverage_clearance_allowed"] and not audit["eligibility_verified"]
+    stub=Stub(fail=True);audit,_=collect(c,"REVIEW",("legacy",),[],stub)
+    assert stub.calls==[25]
+
+def test_review_alias_does_not_expand_primary_scope_or_ambiguous_population():
+    from scimed_scout.discovery.review_aliases import expanded_review_query
+    c=candidate("Tricuspid regurgitation","Transcatheter edge-to-edge repair")
+    assert "tricuspid valve intervention" in expanded_review_query(c)
+    c.population="Tricuspid regurgitation without prior surgery"
+    assert not expanded_review_query(c)
+    c=candidate("Adults with paroxysmal atrial fibrillation","Pulsed field ablation")
+    stub=Stub();audit,_=collect(c,"PRIMARY",("legacy",),[],stub)
+    assert all(a.get("strategy")!="REVIEW_ALIAS_SUPPLEMENT" for a in audit["attempts"])
