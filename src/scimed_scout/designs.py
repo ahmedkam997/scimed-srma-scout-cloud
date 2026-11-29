@@ -6,6 +6,7 @@ from enum import StrEnum
 
 class ReviewQuestionType(StrEnum):
     EFFECTIVENESS = "EFFECTIVENESS"
+    NETWORK_META_ANALYSIS = "NETWORK_META_ANALYSIS"
     SAFETY_HARMS = "SAFETY_HARMS"
     DIAGNOSTIC_ACCURACY = "DIAGNOSTIC_ACCURACY"
     PROGNOSIS = "PROGNOSIS"
@@ -62,6 +63,7 @@ class DiagnosticDesignFeature(StrEnum):
 
 class SynthesisMode(StrEnum):
     EFFECT_META_ANALYSIS = "EFFECT_META_ANALYSIS"
+    NETWORK_META_ANALYSIS = "NETWORK_META_ANALYSIS"
     DTA_META_ANALYSIS = "DTA_META_ANALYSIS"
     PROPORTION_PREVALENCE_META_ANALYSIS = "PROPORTION_PREVALENCE_META_ANALYSIS"
     RATE_META_ANALYSIS = "RATE_META_ANALYSIS"
@@ -98,6 +100,8 @@ def recommended_appraisal_tool(profile: StudyDesignProfile) -> str:
         return "QUADAS-3"
     if profile.question_type == ReviewQuestionType.PREDICTION_MODEL or profile.design_family == StudyDesignFamily.PREDICTION_MODEL:
         return "PROBAST+AI"
+    if profile.question_type == ReviewQuestionType.PROGNOSIS or profile.design_family == StudyDesignFamily.PROGNOSTIC:
+        return "QUIPS (prognostic factors)"
     if profile.design_family == StudyDesignFamily.RANDOMIZED_EXPERIMENTAL:
         return "RoB 2"
     if profile.design_family in {

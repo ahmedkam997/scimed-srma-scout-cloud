@@ -507,6 +507,7 @@ function wordContainment(a,b) {
 
 function normalizedReviewType(topic) {
   const t=String(topic.question_type||'').toUpperCase();
+  if(t==='NETWORK_META_ANALYSIS') return t;
   if(/INTERVENTION|EFFECTIVENESS|RCT|META|SYSTEMATIC REVIEW/.test(t) &&
       topic.intervention_exposure_index_test) return 'EFFECTIVENESS';
   return t.trim().replaceAll(' ','_');

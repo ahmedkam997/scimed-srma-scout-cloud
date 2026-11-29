@@ -99,6 +99,8 @@ def normalize_question_type(value: str, *, title: str = "", designs: list[str] |
     valid = {item.value for item in ReviewQuestionType}
     if text in valid:
         return text
+    if text == "NMA" or ("NETWORK" in text and "META" in text):
+        return ReviewQuestionType.NETWORK_META_ANALYSIS.value
     if "DIAGNOS" in text or "TEST_ACCURACY" in text:
         return ReviewQuestionType.DIAGNOSTIC_ACCURACY.value
     if "PREDICT" in text:

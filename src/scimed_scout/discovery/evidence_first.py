@@ -86,7 +86,7 @@ def _design_allowed(question_type, design):
     q = str(question_type or "ALL").upper()
     if q == "ALL":
         return True
-    if q == "EFFECTIVENESS":
+    if q in ("EFFECTIVENESS", "NETWORK_META_ANALYSIS"):
         return design == "RCT_CUE"
     if q == "DIAGNOSTIC_ACCURACY":
         return design == "DTA_CUE"
