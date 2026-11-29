@@ -177,6 +177,14 @@ class CandidateDiscoveryService:
             same_clinical_question, same_discovery_family,
         )
 
+        # Only enforce the newly supported explicit specialist routes here.
+        # Legacy open/RCT-first generation remains unchanged.
+        question_types = tuple(question_types)
+        requested_scopes = {str(q).strip().upper() for q in question_types}
+        specialist_scopes = {"PROGNOSIS", "DIAGNOSTIC_ACCURACY", "NETWORK_META_ANALYSIS"}
+        strict_scopes = requested_scopes if requested_scopes and requested_scopes <= specialist_scopes else set()
+        wrong_scope_count = 0
+
         recent = recent_topics or []
         generated = generated_history or []
         # A repeatedly generated but unverified theme is a temporary
@@ -306,6 +314,9 @@ class CandidateDiscoveryService:
                     batch = _recover_complete_candidate_proposals(response.text)
                     failure_messages.append(f"Batch JSON truncated or malformed: {type(exc).__name__}")
                 for proposal in batch:
+                    if strict_scopes and proposal.question_type not in strict_scopes:
+                        wrong_scope_count += 1
+                        continue
                     key = re.sub(r"[^a-z0-9]+", " ", proposal.title.casefold()).strip()
                     if key in seen_titles:
                         continue
@@ -400,6 +411,9 @@ class CandidateDiscoveryService:
                 except (ValueError, json.JSONDecodeError):
                     batch = _recover_complete_candidate_proposals(response.text)
                 for proposal in batch:
+                    if strict_scopes and proposal.question_type not in strict_scopes:
+                        wrong_scope_count += 1
+                        continue
                     key = re.sub(r"[^a-z0-9]+", " ", proposal.title.casefold()).strip()
                     if key in seen_titles:
                         continue
@@ -456,6 +470,8 @@ class CandidateDiscoveryService:
             if progress_callback is not None:
                 progress_callback(len(proposals_with_response), target)
 
+        if wrong_scope_count:
+            self.generation_warnings.append(f"Rejected {wrong_scope_count} model proposals outside the requested specialist scope.")
         if not proposals_with_response and skipped_recent:
             return []
         if not proposals_with_response:
