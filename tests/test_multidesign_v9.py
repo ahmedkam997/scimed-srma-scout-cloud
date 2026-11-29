@@ -24,3 +24,17 @@ def test_existing_routes_and_specialist_guidance():
         assert term in build_discovery_prompt(specialty="Cardiology", question_types=[scope])
     p = StudyDesignProfile(ReviewQuestionType.PROGNOSIS, SynthesisMode.PROGNOSTIC_META_ANALYSIS, StudyDesignFamily.COHORT, "cohort")
     assert "QUIPS" in recommended_appraisal_tool(p)
+
+
+def test_specialist_generation_rejects_wrong_scope(tmp_path):
+    import json
+    import pytest
+    from scimed_scout.ai import StaticAIProvider, CandidateDiscoveryService
+    from scimed_scout.storage import ProjectRecord, SQLiteLedger
+    payload = {"candidates":[{"title":"A single treatment comparison","question_type":"EFFECTIVENESS","review_question":"A vs B?","population":"Adults","intervention_exposure_index_test":"A","comparator_reference":"B","outcomes":["Mortality"],"eligible_designs":["RCT"]}]}
+    with SQLiteLedger(tmp_path / "scope.sqlite3") as ledger:
+        ledger.upsert_project(ProjectRecord("P1","Cardiology"))
+        service = CandidateDiscoveryService(StaticAIProvider(json.dumps(payload)),ledger)
+        with pytest.raises(RuntimeError, match="no complete candidate JSON"):
+            service.generate_and_store(project_id="P1",specialty="Cardiology",question_types=["NETWORK_META_ANALYSIS"],count=1)
+        assert any("outside the requested specialist scope" in warning for warning in service.generation_warnings)
