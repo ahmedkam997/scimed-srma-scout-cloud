@@ -94,6 +94,49 @@
         46254500696,
         46254500646
       ]
+    },
+    {
+      "id": "FFRCT-FUSION-2026-11-29",
+      "question": "CT-derived FFR added after CCTA versus standard diagnostic management in stable coronary artery disease",
+      "decision": "DEPRIORITIZE_NOT_QUALIFIED",
+      "reason": "FUSION (528) is a new independent randomized trial with results published online August 2026. TARGET and China CT-FFR Study 3 are post-CCTA randomized comparisons; FORECAST and PRECISE are broader upfront strategies, with PRECISE also including risk-based deferred testing. Five distinct RCT report leads, only three post-CCTA randomization leads, not seven verified eligible trials. 2026 mixed-design review searched through November 2025 with 3 RCTs and 6 cohorts, so FUSION is post-cutoff but clinical information gain is not yet verified. TARGET sex subgroup is not independent; China 2-year report needs explicit family linkage. Do not treat prognosis comparisons by FFR value as intervention competitors without PICO verification.",
+      "sources": [
+        "https://pubmed.ncbi.nlm.nih.gov/42670732/",
+        "https://doi.org/10.1016/j.jacc.2026.08.036",
+        "https://pubmed.ncbi.nlm.nih.gov/36870065/",
+        "https://pubmed.ncbi.nlm.nih.gov/39404624/",
+        "https://pubmed.ncbi.nlm.nih.gov/34269376/",
+        "https://pubmed.ncbi.nlm.nih.gov/37610731/",
+        "https://pubmed.ncbi.nlm.nih.gov/42759404/",
+        "https://pubmed.ncbi.nlm.nih.gov/40044471/",
+        "https://pubmed.ncbi.nlm.nih.gov/42703765/",
+        "https://doi.org/10.3760/cma.j.cn112149-20250909-00534"
+      ],
+      "remaining": "Revisit only if new distinct eligible randomized populations appear or complete targeted retrieval yields at least seven. Registry and competitor coverage not cleared."
+    },
+    {
+      "id": "CABG-DAPT-2026-11-29",
+      "decision": "DEPRIORITIZE_NOT_QUALIFIED",
+      "reason": "Contemporary direct RCT meta-analysis through March 2026 and NMA through May 2026; incremental clinical gain unverified.",
+      "sources": [
+        "https://pubmed.ncbi.nlm.nih.gov/42945026/",
+        "https://pubmed.ncbi.nlm.nih.gov/43071761/"
+      ]
+    },
+    {
+      "id": "ICI-PCI-2026-11-29",
+      "decision": "DEPRIORITIZE_NOT_QUALIFIED",
+      "reason": "New full meta-analysis published Nov 17 2026, searched through June 3 2026, included direct and network analyses, TSA and Bayesian analyses; additional evidence not established.",
+      "sources": [
+        "https://doi.org/10.1016/j.jacc.2026.08.008",
+        "https://pubmed.ncbi.nlm.nih.gov/42747372/"
+      ]
+    },
+    {
+      "id": "PROSPECTIVE-001",
+      "status": "RUNNING_AT_LAST_OBSERVATION",
+      "recovery": "One isolated owner job via ordinary REST workflow, no privileged write. Run 46256694010, worker dispatch 46256708806. DB read-only aggregate found one matching RUNNING job at RCT_EVIDENCE_FIRST. Result not yet verified. Original canary summary used obsolete final_options key; correct from package.options and compare actual production report. Remove automatic push trigger to prevent duplicate jobs.",
+      "source": "https://github.com/ahmedkam997/scimed-srma-scout-cloud/actions/runs/46256694010"
     }
   ]
 }
