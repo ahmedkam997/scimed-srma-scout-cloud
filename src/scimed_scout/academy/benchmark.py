@@ -220,6 +220,14 @@ def audit_manifest(manifest, reviewer_keys=None):
         raise ValueError("manifest requires the benchmark schema and a cases list")
 
     exposed = nomination_exposures(json.loads(NOMINATIONS_PATH.read_text()))
+    extra=NOMINATIONS_PATH.parent/"competitor-2026-development.json"
+    if extra.is_file():
+        controls=json.loads(extra.read_text())
+        if controls.get("scope")!="EXPOSED_DEVELOPMENT_ONLY":raise ValueError("invalid competitor exposure manifest")
+        for row in controls["cases"]:
+            exposed.add(("topic_family_id",row["id"].casefold()))
+            for pmid in row["references"]:exposed.add(("pmid",str(pmid)))
+
     issues = []
     structurally_valid = []
     pending = []
