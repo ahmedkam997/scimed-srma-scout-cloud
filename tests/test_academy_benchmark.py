@@ -164,3 +164,11 @@ def test_nominated_public_topic_alias_is_ineligible_for_test():
     value = signed({**case(label="NEGATIVE"), "topic_family_id": "ASPIRIN-PRIMARY-CVD"})
     result = audit_manifest(manifest(value), KEYS)
     assert "known public nomination exposure through topic_family_id" in result["issues"][0]
+
+
+def test_aspree_public_development_exposure_cannot_enter_test_under_registry_alias():
+    value = case(label="NOVEL")
+    value["evidence"][0]["identifiers"]["registration_ids"] = ["NCT01038583"]
+    result = audit_manifest(manifest(signed(value)), KEYS)
+    assert "known public nomination exposure through registration_ids" in result["issues"][0]
+    assert result["signed_admitted_counts"]["test"] == 0
