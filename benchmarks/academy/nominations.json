@@ -25,7 +25,16 @@
         "https://pubmed.ncbi.nlm.nih.gov/25360605/",
         "https://pubmed.ncbi.nlm.nih.gov/30146931/",
         "https://pubmed.ncbi.nlm.nih.gov/30158069/",
-        "https://pubmed.ncbi.nlm.nih.gov/30667501/"
+        "https://pubmed.ncbi.nlm.nih.gov/30667501/",
+        "https://pubmed.ncbi.nlm.nih.gov/30221597/",
+        "https://clinicaltrials.gov/study/NCT00135226",
+        "https://clinicaltrials.gov/study/NCT00501059",
+        "https://clinicaltrials.gov/study/NCT01038583",
+        "https://doi.org/10.1371/journal.pone.0090286",
+        "https://doi.org/10.1001/jama.2018.20578",
+        "https://doi.org/10.1056/NEJMoa1804988",
+        "https://doi.org/10.1016/S0140-6736(18)31924-X",
+        "https://doi.org/10.1056/NEJMoa1805819"
       ],
       "observed_basis": "A 2014 review, ASCEND and ARRIVE reports, and a later synthesis are already linked.",
       "next_evidence_needed": "Confirm the exact older search cutoff, review eligibility and included trial families, and quantify any change in cardiovascular and major bleeding outcomes.",
