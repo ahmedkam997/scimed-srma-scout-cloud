@@ -9,3 +9,6 @@ Outstanding:
 3. Obtain real independent reviewer adjudication and private keys/held-out cases. At least 30 test cases, no known exposure; no fake signatures.
 4. Validate classifier, PICO extraction, independent trial deduplication, competitor recall, false novelty/GO, runtime and resource cost with representative independently labeled cases. Targeted direct searches in this round did not produce qualified topic.
 5. Continue existing hourly discovery and record actual new evidence; only emit final dossier after full V2 qualification. This file is a resumable checkpoint, not completion claim.
+
+## Post-merge and prospective checkpoint
+PR #45 merged at 7030ac6badaeb6564db310b6d03946582d7db0f4; ten post-merge workflows completed successfully. Prospective isolated canary run 46256694010 actually dispatched worker 46256708806; database aggregate observed RUNNING, RCT_EVIDENCE_FIRST. No completed output yet. Canary summary key corrected for subsequent runs (package.options, not final_options); verify original result via aggregate database read, not the original counter. Automatic push trigger removed to avoid duplicate quota consumption. Direct discovery triage: FFRCT-FUSION, CABG-DAPT, ICI-PCI remain unqualified (see failure ledger). No independent reviewer labels or keys acquired.

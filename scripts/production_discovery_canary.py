@@ -18,14 +18,14 @@ def summarize(row):
     # owner tokens, other users' data, or raw response bodies.
     return {"job_status":row.get("status"),"mode":summary.get("mode"),
       "generated":summary.get("generated_candidates"),"verified":summary.get("verified_candidates"),
-      "first_choice_count":len(pkg.get("final_options") or []),
+      "first_choice_count":len(pkg.get("options") or []),
       "provisional_count":len(pkg.get("provisional_options") or []),
       "selection_policy_shortfall":policy.get("shortfall"),
       "resume_eligible":summary.get("resume_eligible"),
       "audit_count":len(audits),
       "candidate_audits":[{"candidate_status":a.get("status") or a.get("candidate_status"),
           "pending":a.get("pending") or [],
-          "coverage_complete":a.get("coverage_complete"),
+          "coverage_blockers":a.get("coverage_blockers"),"source_statuses":a.get("source_statuses"),
           "scorecard":{k:v for k,v in (a.get("scorecard") or {}).items() if k in ("publication_potential","overall_novelty","new_information_gain")}} for a in audits],
       "has_full_report":bool(pkg and summary),
       "cross_run_recovery_status":(summary.get("cross_run_recovery") or {}).get("status")}

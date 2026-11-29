@@ -1,10 +1,5 @@
 name: prospective-production-canary
 on:
-  push:
-    branches: ['research/prospective-production-canary']
-    paths:
-      - 'scripts/production_discovery_canary.py'
-      - '.github/workflows/prospective-production-canary.yml'
   workflow_dispatch:
 permissions:
   contents: read
