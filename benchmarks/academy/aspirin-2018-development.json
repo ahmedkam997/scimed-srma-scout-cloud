@@ -1,0 +1,76 @@
+{
+  "schema": "SCIMED_DEVELOPMENT_REPLAY_CASE_V1",
+  "case_id": "aspirin-primary-2018",
+  "exposure": "PUBLIC_DEVELOPMENT_ONLY",
+  "qualification_granted": false,
+  "independent_test_approved": false,
+  "question": {
+    "population": "Adults without established cardiovascular disease",
+    "intervention": "Aspirin",
+    "comparator": "Placebo or no aspirin",
+    "outcomes": [
+      "Cardiovascular events",
+      "Major bleeding"
+    ]
+  },
+  "baseline": {
+    "pmid": "25360605",
+    "doi": "10.1371/journal.pone.0090286",
+    "published": "2014-10-31",
+    "search_cutoff": "2012-12",
+    "precision": "MONTH",
+    "locator": "Methods, Search strategy",
+    "url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0090286"
+  },
+  "followup": {
+    "pmid": "30667501",
+    "doi": "10.1001/jama.2018.20578",
+    "published": "2019-01-22",
+    "search_cutoff": "2018-11-01",
+    "locator": "Methods, Search strategy",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6439678/",
+    "note": "Corrected June 11 2019 for omission of two identified trials from primary composite outcome analysis."
+  },
+  "replay": {
+    "start": "2013-01-01",
+    "end": "2018-11-01",
+    "prediction_index": "2018-11-01",
+    "note": "Start is day after conservative end of baseline cutoff month, not an invented exact search day. Current PubMed index is not historical availability."
+  },
+  "known_reference_reports": [
+    {
+      "pmid": "30146931",
+      "family": "ASCEND",
+      "registration": "NCT00135226",
+      "doi": "10.1056/NEJMoa1804988",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/30146931/",
+      "n": 15480,
+      "locator": "Methods and Results"
+    },
+    {
+      "pmid": "30158069",
+      "family": "ARRIVE",
+      "registration": "NCT00501059",
+      "doi": "10.1016/S0140-6736(18)31924-X",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/30158069/",
+      "n": 12546,
+      "locator": "Methods and Findings"
+    },
+    {
+      "pmid": "30221597",
+      "family": "ASPREE",
+      "registration": "NCT01038583",
+      "doi": "10.1056/NEJMoa1805819",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/30221597/",
+      "n": 19114,
+      "locator": "Methods and Results"
+    }
+  ],
+  "limits": [
+    "Selected positive references, not exhaustive eligible-study denominator.",
+    "No independent reviewer adjudication, no outcome harmonization or MCDA decision.",
+    "Different primary composites; do not pool unharmonized outcomes.",
+    "2019 review is later outcome evidence, never a query input.",
+    "Development exposure only; not a current novel topic."
+  ]
+}
