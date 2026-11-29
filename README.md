@@ -285,3 +285,7 @@ Only qualified FIRST-CHOICE review topics enter the final package. ChatGPT recei
     python -m pip install -e '.[dev]'
     pytest -q
     scimed-scout health
+
+## External technology and optimization
+
+See [External technology review](docs/external-technology/EXTERNAL_TECHNOLOGY_REVIEW.md), [selection matrix](docs/external-technology/TECHNOLOGY_SELECTION_MATRIX.csv), [baseline](docs/external-technology/BASELINE_BENCHMARK.json), and [production readiness](docs/external-technology/PRODUCTION_READINESS_REPORT.md). Development benchmarks never establish clinical qualification.

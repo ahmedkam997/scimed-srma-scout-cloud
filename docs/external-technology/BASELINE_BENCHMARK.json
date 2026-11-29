@@ -1,0 +1,45 @@
+{
+  "schema": "SCIMED_EXTERNAL_BASELINE_V1",
+  "date": "2026-11-29",
+  "checkpoint": "1e46e2517386aee9924f41be844ee2da445caccf",
+  "production": {
+    "scope": "aggregate read-only Cardiology ALL jobs; six most recent available completed RCT_FIRST_V1 (limit 10)",
+    "rct_jobs": 6,
+    "provisional_options": 9,
+    "final_options": 0,
+    "all_modes_status_counts": {
+      "COMPLETED": 25,
+      "FAILED": 3,
+      "CANCELLED": 1
+    }
+  },
+  "development": {
+    "nomination_cases": 30,
+    "exact_pubmed_reports": 86,
+    "abstracts": 85,
+    "independently_admitted_cases": 0,
+    "statins": {
+      "known_reference_reports": 12,
+      "bounded_single_recall": 0.16666666666666666,
+      "bounded_dual_route_recall": 0.25,
+      "legacy_broad_ids": 6771,
+      "legacy_broad_matches": 12
+    },
+    "aspirin": {
+      "known_reference_reports": 3,
+      "legacy_narrow_ids": 124,
+      "legacy_narrow_matches": 3
+    }
+  },
+  "sources": {
+    "academy": "https://github.com/ahmedkam997/scimed-srma-scout-cloud/actions/runs/46248778332",
+    "inventory": "https://github.com/ahmedkam997/scimed-srma-scout-cloud/actions/runs/46248999912",
+    "screening": "https://github.com/ahmedkam997/scimed-srma-scout-cloud/actions/runs/46252566206",
+    "aspirin": "https://github.com/ahmedkam997/scimed-srma-scout-cloud/actions/runs/46252745115"
+  },
+  "limitations": [
+    "Selected development reports are not independent eligible trial gold standards.",
+    "No private adjudication/test set or real final qualified candidate.",
+    "No dollar cost per qualified topic can be computed with zero qualifications."
+  ]
+}
