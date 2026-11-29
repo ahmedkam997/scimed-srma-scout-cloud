@@ -51,7 +51,7 @@ def adaptive_query(candidate,purpose,legacy):
         return ""
     return focused_query(candidate,"PubMed",purpose) or (queries[0] if queries else "")
 
-def collect(candidate,purpose,legacy,baseline,client,*,initial_limit=12,base_access=True,cancellation_check=None):
+def collect(candidate,purpose,legacy,baseline,client,*,initial_limit=12,base_access=True,cancellation_check=None,review_alias_supplement=False):
     if purpose not in ("PRIMARY","REVIEW"):raise ValueError("invalid purpose")
     target=TARGET_PRIMARY if purpose=="PRIMARY" else TARGET_REVIEW
     initial=lead_count(candidate,purpose,baseline,[])
@@ -121,7 +121,7 @@ def collect(candidate,purpose,legacy,baseline,client,*,initial_limit=12,base_acc
     # Keep the focused sample. One curated additional review-only route is
     # allowed for a known scope, never after access failure or beyond 50 unique
     # records. This is priority retrieval, not mandatory coverage clearance.
-    if purpose=="REVIEW" and report["status"]!="SUPPLEMENTARY_ACCESS_UNRESOLVED":
+    if review_alias_supplement and purpose=="REVIEW" and report["status"]!="SUPPLEMENTARY_ACCESS_UNRESOLVED":
         from .review_aliases import expanded_review_query
         expanded=expanded_review_query(candidate)
         slots=min(25,MAX_UNIQUE-len(records))

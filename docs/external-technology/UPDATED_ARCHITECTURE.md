@@ -4,3 +4,5 @@ New source payload identity: (candidate, evidence type, provider, provider recor
 Development pipeline: pinned ASReview corpora -> workload comparison; historical references -> bounded sampling vs full ID enumeration -> paired Cochrane supplemental filter test; published competitor examples -> literal vs expanded two-source bounded benchmark. These are isolated from production qualification and independent test admission.
 Future optional components: validated source-linked PICO extraction and semantic reranking, only after local benchmarks and license approval; no new vector database or GPU dependency at present.
 Advisory scheduler remains pinned and cannot qualify; private evidence handoff and real reviewer approvals remain mandatory.
+
+Optional review-alias recovery is explicit opt-in, limited to 25 extra records and maximum 50 unique records. It is disabled by default after the live control showed no marginal known-reference improvement on the existing focused adaptive path. Keep existing optimized and multichannel routes unchanged.

@@ -14,7 +14,7 @@ def main():
     out=[]
     for c in json.loads(CASE.read_text())["cases"]:
         candidate=CandidateRecord(c["id"],"development",c["id"],"Cardiology",population=c["population"],intervention_exposure_index_test=c["intervention"],comparator_reference=c["comparator"])
-        audit,records=collect(candidate,"REVIEW",(),[],PubMedSource(sort="relevance"))
+        audit,records=collect(candidate,"REVIEW",(),[],PubMedSource(sort="relevance"),review_alias_supplement=True)
         refs=set(c["references"]);baseline=set();all_ids=set()
         for r in records:
             ids=identifiers(row(r))["pmid"];all_ids.update(ids)

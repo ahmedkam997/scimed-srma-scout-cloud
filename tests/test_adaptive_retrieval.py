@@ -80,13 +80,13 @@ def test_review_alias_supplement_preserves_original_and_bounds_records():
             return SearchResult(self.name,q,SourceStatus.SEARCHED_POSITIVE,
                 [SearchRecord(self.name,str(i),"Review report") for i in range(start,start+limit)],100)
     c=candidate("Adults with paroxysmal atrial fibrillation","Pulsed field ablation")
-    stub=ReviewStub();audit,rows=collect(c,"REVIEW",("legacy",),[],stub)
+    stub=ReviewStub();audit,rows=collect(c,"REVIEW",("legacy",),[],stub,review_alias_supplement=True)
     assert len(stub.calls)==2 and [x[1] for x in stub.calls]==[25,25]
     assert "pulse field ablation" in stub.calls[1][0]
     assert len(rows)==45 and rows[0].record_id=="0" and rows[-1].record_id=="44"
     assert audit["attempts"][-1]["strategy"]=="REVIEW_ALIAS_SUPPLEMENT"
     assert not audit["coverage_clearance_allowed"] and not audit["eligibility_verified"]
-    stub=Stub(fail=True);audit,_=collect(c,"REVIEW",("legacy",),[],stub)
+    stub=Stub(fail=True);audit,_=collect(c,"REVIEW",("legacy",),[],stub,review_alias_supplement=True)
     assert stub.calls==[25]
 
 def test_review_alias_does_not_expand_primary_scope_or_ambiguous_population():
@@ -97,4 +97,11 @@ def test_review_alias_does_not_expand_primary_scope_or_ambiguous_population():
     assert not expanded_review_query(c)
     c=candidate("Adults with paroxysmal atrial fibrillation","Pulsed field ablation")
     stub=Stub();audit,_=collect(c,"PRIMARY",("legacy",),[],stub)
+    assert all(a.get("strategy")!="REVIEW_ALIAS_SUPPLEMENT" for a in audit["attempts"])
+
+
+def test_review_alias_default_remains_disabled_after_live_comparison():
+    c=candidate("Adults with paroxysmal atrial fibrillation","Pulsed field ablation")
+    stub=Stub();audit,_=collect(c,"REVIEW",("legacy",),[],stub)
+    assert stub.calls==[25]
     assert all(a.get("strategy")!="REVIEW_ALIAS_SUPPLEMENT" for a in audit["attempts"])
