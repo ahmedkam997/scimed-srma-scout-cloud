@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from scimed_scout.multidesign import design_guidance
+
 import json
 import re
 import math
@@ -176,6 +178,7 @@ def _prompt(
     return f"""Candidate review topic:
 Title: {candidate.title}
 Question type: {candidate.question_type}
+Design-specific feasibility: {design_guidance([candidate.question_type])}
 Review question: {candidate.review_question}
 Population: {candidate.population}
 Intervention/Exposure/Index test: {candidate.intervention_exposure_index_test}

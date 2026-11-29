@@ -59,6 +59,7 @@
       .filter(Boolean).join(' ').toLowerCase();
     const metrics=(Array.isArray(q.outcomes)?q.outcomes:[])
       .join(' ').toLowerCase();
+    if (/network_meta_analysis|network meta.analysis/.test(declared)) return 'NETWORK_META_ANALYSIS';
     if (/diagnostic|test accuracy|\\bdta\\b|index test/.test(declared)
         || (/sensitivity|specificity|diagnostic odds ratio/.test(metrics)
           && (q.comparator_reference || q.reference_standard))) return 'DIAGNOSTIC_TEST_ACCURACY';
@@ -78,6 +79,8 @@
       {name:'MetaDTA diagnostic meta-analysis, open source',
        url:'https://github.com/CRSU-Apps/MetaDTA'},
     ];
+    if (type==='NETWORK_META_ANALYSIS') return [{name:'Cochrane Handbook: network meta-analysis',url:'https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-11'}];
+    if (type==='PROGNOSTIC') return [{name:'Cochrane prognosis handbook',url:'https://www.cochrane.org/authors/handbooks-and-manuals/cochrane-handbook-systematic-reviews-prognosis-research-and-prediction-models'},{name:'QUIPS and prognostic factor review methods',url:'https://www.bmj.com/content/364/bmj.k4597'}];
     return [
       {name:'Cochrane Handbook, eligibility and study selection',
        url:'https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-04'},
@@ -100,15 +103,19 @@
     ];
     if (type==='DIAGNOSTIC_TEST_ACCURACY') return [...common,
       {gate:'INDEX_TEST_REFERENCE_STANDARD_AND_2X2_DATA',status:'UNRESOLVED',
-       reason:'Verify actual target condition and lesion population, CT-derived FFR index test, invasive FFR reference standard, compatible thresholds, unit of analysis (patient/vessel/lesion) and extractable TP/FP/FN/TN. Broad coronary disease results do not establish left-main-specific accuracy.'},
+       reason:'Verify the exact target condition, eligible population, index test, valid reference standard, thresholds, analytical unit (patient/vessel/lesion or another justified unit) and extractable TP/FP/FN/TN. Overall test performance does not establish subgroup-specific accuracy.'},
       {gate:'QUADAS_3_AND_DTA_SYNTHESIS_FEASIBILITY',status:'UNRESOLVED',
-       reason:'Assess participants, index-test conduct, target-condition reference standard and analysis using QUADAS-3. Check clinical thresholds, verification/selection bias, sparse cells and potential dependence among lesion-level results before considering bivariate/HSROC meta-analysis.'},
+       reason:'Assess participants, index-test conduct, target-condition reference standard and analysis using QUADAS-3. Check clinical thresholds, verification/selection bias, sparse cells and potential dependence among repeated or clustered results before considering bivariate/HSROC meta-analysis.'},
+    ];
+    if (type==='NETWORK_META_ANALYSIS') return [...common,
+      {gate:'OUTCOME_SPECIFIC_NETWORK_CONNECTIVITY',status:'UNRESOLVED',reason:'Verify independent randomized trial arms, prespecified nodes, common outcomes, compatible time points and a connected network of at least three nodes.'},
+      {gate:'TRANSITIVITY_AND_NMA_FEASIBILITY',status:'UNRESOLVED',reason:'Compare effect modifiers across direct comparisons, evaluate multi-arm dependence, RoB 2, incoherence when identifiable and CINeMA. Do not rank disconnected networks.'},
     ];
     if (type==='PROGNOSTIC') return [...common,
       {gate:'EXTRACTABLE_PROGNOSTIC_ASSOCIATIONS_AND_TIME_HORIZONS',status:'UNRESOLVED',
        reason:'Verify compatible prognostic outcomes, baseline definitions, follow-up windows, effect measures, adjusted covariates and participant overlap.'},
       {gate:'PROGNOSTIC_RISK_OF_BIAS_AND_SYNTHESIS_FEASIBILITY',status:'UNRESOLVED',
-       reason:'Assess selection, attrition, measurement, confounding and model validation as applicable; do not pool incompatible measures or time horizons.'},
+       reason:'Use QUIPS for prognostic factors; assess participation, attrition, factor and outcome measurement, confounding and analysis. For prediction models use PROBAST+AI instead. Separate adjusted/unadjusted effects, scales and time horizons.'},
     ];
     if (type==='PREVALENCE_INCIDENCE') return [...common,
       {gate:'CASE_DEFINITION_AND_NUMERATOR_DENOMINATOR',status:'UNRESOLVED',

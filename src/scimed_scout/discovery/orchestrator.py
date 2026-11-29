@@ -401,6 +401,8 @@ class ReviewDiscoveryOrchestrator:
         meta = candidate.metadata
         if opportunity["route"] in ("UPDATE_SIGNAL", "CORRECTIVE_SIGNAL", "UPDATE_AND_CORRECTIVE_SIGNAL", "OVERLAP_NEEDS_ADJUDICATION"):
             pending.append("TYPE-A: overlapping review opportunity requires independent update/correction adjudication; novelty score alone is not a decision")
+        if str(candidate.question_type).upper() == "NETWORK_META_ANALYSIS":
+            pending.append("TYPE-A: independent outcome-specific network connectivity, arm data and transitivity audit required before final NMA qualification")
         complete_literature = sum(coverage.source_statuses.get(name) in DEFINITIVE for name in policy.literature_sources)
         gate_inputs = dict(meta.get("discovery_gate_inputs") or {})
         # Preliminary clinical importance, feasibility and editorial

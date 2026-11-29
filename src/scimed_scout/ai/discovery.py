@@ -10,6 +10,7 @@ from scimed_scout.storage import CandidateRecord, SQLiteLedger
 from scimed_scout.storage.models import utc_now
 from .models import AIRequest, CandidateProposal
 from .providers import AIProvider
+from scimed_scout.multidesign import design_guidance
 
 
 SYSTEM_PROMPT = """You assist with generating candidate systematic-review and meta-analysis questions.
@@ -50,6 +51,7 @@ Specialty scope: {specialty_scope}
 Question-type scope: {qtypes}
 Study-design scope: {designs}
 Additional context: {additional_context.strip() or 'None'}
+Design-specific instructions: {design_guidance(normalized_qtypes)}
 
 Return strict JSON with this shape:
 {{

@@ -24,6 +24,7 @@ def policy_for_question_type(question_type: str) -> VerificationPolicy:
 
     interventional = {
         ReviewQuestionType.EFFECTIVENESS.value,
+        ReviewQuestionType.NETWORK_META_ANALYSIS.value,
         ReviewQuestionType.SAFETY_HARMS.value,
         ReviewQuestionType.IMPLEMENTATION.value,
     }
