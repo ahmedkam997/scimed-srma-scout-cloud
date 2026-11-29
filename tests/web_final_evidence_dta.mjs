@@ -188,3 +188,14 @@ test('The mobile final audit displays basis and specific extraction decision, no
   assert.match(html,/UNKNOWN/);
   assert.doesNotMatch(html,/DOAC_ONLY_DIALYSIS_COMPARATIVE_OUTCOMES/);
 });
+
+test('NMA and prognostic questions use separate fail-closed scientific gates',()=>{
+ const {e}=create();
+ for(const [scope,expected,gate] of [['NETWORK_META_ANALYSIS','NETWORK_META_ANALYSIS','OUTCOME_SPECIFIC_NETWORK_CONNECTIVITY'],['PROGNOSIS','PROGNOSTIC','EXTRACTABLE_PROGNOSTIC_ASSOCIATIONS_AND_TIME_HORIZONS']]){
+  const t={candidate_id:'UNRESEARCHED-'+scope,question_type:scope,research_dossier:{scientific_question:{question_type:scope,outcomes:['Mortality']}}};
+  const a=e.build({id:'OTHER',status:'COMPLETED'},t,emptyGap);
+  assert.equal(a.question_type_verified_from_saved_pico,expected);
+  assert.ok(a.scientific_gates_unresolved.some(g=>g.gate===gate&&g.status==='UNRESOLVED'));
+  assert.equal(a.eligible_independent_study_count,null);
+ }
+});

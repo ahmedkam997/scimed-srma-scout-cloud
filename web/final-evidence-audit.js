@@ -103,9 +103,9 @@
     ];
     if (type==='DIAGNOSTIC_TEST_ACCURACY') return [...common,
       {gate:'INDEX_TEST_REFERENCE_STANDARD_AND_2X2_DATA',status:'UNRESOLVED',
-       reason:'Verify the exact target condition, eligible population, index test, valid reference standard, thresholds, analytical unit and extractable TP/FP/FN/TN. Overall test performance does not establish subgroup-specific accuracy.'},
+       reason:'Verify the exact target condition, eligible population, index test, valid reference standard, thresholds, analytical unit (patient/vessel/lesion or another justified unit) and extractable TP/FP/FN/TN. Overall test performance does not establish subgroup-specific accuracy.'},
       {gate:'QUADAS_3_AND_DTA_SYNTHESIS_FEASIBILITY',status:'UNRESOLVED',
-       reason:'Assess participants, index-test conduct, target-condition reference standard and analysis using QUADAS-3. Check clinical thresholds, verification/selection bias, sparse cells and potential dependence among lesion-level results before considering bivariate/HSROC meta-analysis.'},
+       reason:'Assess participants, index-test conduct, target-condition reference standard and analysis using QUADAS-3. Check clinical thresholds, verification/selection bias, sparse cells and potential dependence among repeated or clustered results before considering bivariate/HSROC meta-analysis.'},
     ];
     if (type==='NETWORK_META_ANALYSIS') return [...common,
       {gate:'OUTCOME_SPECIFIC_NETWORK_CONNECTIVITY',status:'UNRESOLVED',reason:'Verify independent randomized trial arms, prespecified nodes, common outcomes, compatible time points and a connected network of at least three nodes.'},
