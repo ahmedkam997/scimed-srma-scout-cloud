@@ -1,0 +1,35 @@
+name: Isolated SciMed handoff canary
+on:
+  push:
+    branches: ['pilot/handoff-canary-20261130']
+    paths: ['pilot/handoff-request.json']
+permissions:
+  contents: read
+jobs:
+  canary:
+    if: github.repository == 'ahmedkam997/scimed-srma-scout-cloud' && github.ref == 'refs/heads/pilot/handoff-canary-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate synthetic request and produce acknowledgement
+        run: |
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          raw = Path("pilot/handoff-request.json").read_bytes()
+          assert len(raw) <= 1024
+          data = json.loads(raw)
+          assert data == {"operation":"ECHO_CANARY","payload":"SCIMED_HANDOFF_CANARY_V1","qualification_granted":False,"request_id":"scimed-handoff-canary-20261130-01","schema":1,"synthetic":True}
+          result = {"schema":1,"request_id":data["request_id"],"request_sha256":hashlib.sha256(raw).hexdigest(),"status":"ACKNOWLEDGED","synthetic":True,"qualification_granted":False,"run_id":os.environ["GITHUB_RUN_ID"]}
+          Path("handoff-ack.json").write_text(json.dumps(result,sort_keys=True)+"\n")
+          print("CANARY_ACKNOWLEDGED", result["request_sha256"])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scimed-handoff-canary-ack
+          path: handoff-ack.json
+          retention-days: 3
+          if-no-files-found: error
