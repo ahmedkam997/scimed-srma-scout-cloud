@@ -231,6 +231,24 @@ class SupabaseJobStore:
         if len(rows)!=1 or rows[0].get("id")!=source_job_id:return None
         return self.load_step(source_job_id,step_key)
 
+    def latest_disease_corpus_checkpoint(self, job: DiscoveryJob, step_key: str) -> dict | None:
+        """Only matching owner and scope history can authorize corpus reuse."""
+        owner = job.client_token_hash
+        if len(owner) != 64 or any(c not in "0123456789abcdef" for c in owner) or job.revisit_days <= 0:
+            return None
+        if step_key not in {"disease-corpus-state:v1", "new-evidence-memory:v1"}:
+            raise ValueError("invalid corpus checkpoint key")
+        cutoff = datetime.now(timezone.utc) - timedelta(days=min(30, job.revisit_days))
+        rows = self._select({"id": f"neq.{job.id}", "client_token_hash": f"eq.{owner}",
+            "specialty": f"eq.{job.specialty}", "question_type": f"eq.{job.question_type}",
+            "status": "in.(COMPLETED,FAILED)", "completed_at": f"gte.{cutoff.isoformat()}",
+            "order": "completed_at.desc,id.desc", "select": "id", "limit": "30"})
+        for row in rows:
+            payload = self.load_step(row["id"], step_key)
+            if payload is not None:
+                return payload
+        return None
+
     def checkpoint_keys(self, job_id: str) -> list[str]:
         query = urllib.parse.urlencode({"job_id": f"eq.{job_id}", "select": "step_key",
                                         "step_key": "not.like.chunk:v2:*",

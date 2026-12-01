@@ -47,11 +47,19 @@ def snapshot(ledger,candidate):
                     "pico":packet["pico"],"eligible_designs":list(candidate.eligible_designs or [])},
         "source_content_hashes":raw,"search_log":log_rows,"legacy_evidence_collision_risk":ledger.evidence_identity_legacy_risk(candidate.candidate_id)}
     packet["verification_v2"]={"version":VERSION,"project_id":candidate.project_id,
-        "snapshot_sha256":digest(binding),"search_log":log_rows,"legacy_evidence_collision_risk":binding["legacy_evidence_collision_risk"],"eligible_designs":binding["question"]["eligible_designs"],
+        "snapshot_sha256":digest(binding),"search_log":log_rows,"legacy_evidence_collision_risk":binding["legacy_evidence_collision_risk"],"eligible_designs":binding["question"]["eligible_designs"],"question_type":str(candidate.question_type),
         "reviewer_submission_template":{"project_id":candidate.project_id,"candidate_id":candidate.candidate_id,
             "snapshot_sha256":digest(binding),"route":"NOVEL","studies":[],"outcomes":[],"competitor_decisions":[],
             "excluded_reports":[],"ratings":{},"ratings_evidence":{},"synthesis_group":{},
             "independent_extraction_and_screening_attested":False,"clinical_scope_evidence":{},"search_scope_adjudication":{},"update_or_correction_audits":[]}}
+    packet["verification_v2"]["strict_corpus_submission_template"] = {
+        "project_id": candidate.project_id, "candidate_id": candidate.candidate_id,
+        "snapshot_sha256": digest(binding), "question_type": str(candidate.question_type),
+        "route": "NOVEL", "independent_extraction_and_screening_attested": False,
+        "clinical_scope_evidence": {}, "search_scope_adjudication": {},
+        "studies": [], "outcomes": [], "excluded_reports": [], "competitor_decisions": [],
+        "synthesis": {}, "judgments": {}, "judgment_evidence": {},
+        "mcda_ratings": {}, "pdf_archive": [], "pdf_archive_required": False, "update_or_correction_audits": []}
     return packet
 
 def signature(payload,reviewer,key):

@@ -77,6 +77,15 @@ def build_discovery_review_package(
                     or gate_result.get("snapshot_sha256")!=current):
                 stale_qualified_ids.add(candidate_id)
                 continue
+        method = gate_result.get("verification_method")
+        if method == "SCIENTIFIC_VERIFICATION_CORPUS_V1":
+            from .scientific_verification_v2 import snapshot
+            current = snapshot(ledger, candidate)["verification_v2"]["snapshot_sha256"]
+            signed = (candidate.metadata or {}).get("scientific_verification_corpus") or {}
+            if (signed.get("qualification_granted") is not True or signed.get("snapshot_sha256") != current
+                    or gate_result.get("snapshot_sha256") != current):
+                stale_qualified_ids.add(candidate_id)
+                continue
         ranking = ranking_by_id.get(candidate_id)
         reviews = ledger.list_external_evidence(candidate_id, "PUBLISHED_REVIEW")
         registrations = ledger.list_external_evidence(candidate_id, "REGISTRATION")
@@ -99,13 +108,14 @@ def build_discovery_review_package(
             "novelty_hypothesis": candidate.novelty_hypothesis,
             "search_terms": list(candidate.search_terms or []),
             "preflight_bibliographic_evidence": dict((candidate.metadata or {}).get("evidence_preflight") or {}),
+            "advanced_competition_preflight": dict((candidate.metadata or {}).get("advanced_competition_preflight") or {}),
             "evidence_first_link": dict((candidate.metadata or {}).get("evidence_first_link") or {}),
             "adaptive_search_audit": dict((candidate.metadata or {}).get("adaptive_search_audit") or {}),
             "triage": discovery_triage(verification),
-            "qualification_status": "FULLY_QUALIFIED" if gate_result.get("verification_method")=="SCIENTIFIC_VERIFICATION_V2_PHASE1" else "QUALIFIED_DISCOVERY_ONLY",
+            "qualification_status": "FULLY_QUALIFIED" if method in ("SCIENTIFIC_VERIFICATION_V2_PHASE1", "SCIENTIFIC_VERIFICATION_CORPUS_V1") else "QUALIFIED_DISCOVERY_ONLY",
             "research_dossier": _build_research_dossier(
                 ledger, candidate, verification,
-                "FULLY_QUALIFIED_V2" if gate_result.get("verification_method")=="SCIENTIFIC_VERIFICATION_V2_PHASE1" else "QUALIFIED_DISCOVERY_ONLY",
+                "FULLY_QUALIFIED_CORPUS" if method=="SCIENTIFIC_VERIFICATION_CORPUS_V1" else "FULLY_QUALIFIED_V2" if method=="SCIENTIFIC_VERIFICATION_V2_PHASE1" else "QUALIFIED_DISCOVERY_ONLY",
             ),
             "primary_study_screening_queue": _primary_screening_queue(
                 candidate, primary,
@@ -207,6 +217,7 @@ def build_discovery_review_package(
             "novelty_hypothesis": candidate.novelty_hypothesis,
             "search_terms": list(candidate.search_terms or []),
             "preflight_bibliographic_evidence": dict(metadata.get("evidence_preflight") or {}),
+            "advanced_competition_preflight": dict(metadata.get("advanced_competition_preflight") or {}),
             "evidence_first_link": dict(metadata.get("evidence_first_link") or {}),
             "adaptive_search_audit": dict(metadata.get("adaptive_search_audit") or {}),
             "triage": discovery_triage(
@@ -371,6 +382,11 @@ def _build_research_dossier(
             "previous_snapshot_sha256":v2.get("snapshot_sha256"),
             "current_snapshot_sha256":v2_packet["verification_v2"]["snapshot_sha256"],
             "blockers":["current package has no valid independent adjudication"]}
+    corpus = meta.get("scientific_verification_corpus") or {}
+    corpus_pass = (label == "FULLY_QUALIFIED_CORPUS" and corpus.get("qualification_granted") is True
+                   and corpus.get("snapshot_sha256") == v2_packet["verification_v2"]["snapshot_sha256"])
+    if corpus.get("qualification_granted") is True and not corpus_pass:
+        corpus = {"qualification_granted": False, "blockers": ["Current package has no valid strict approval"]}
     return {
         "schema_version": 1,
         "candidate_id": candidate.candidate_id,
@@ -465,7 +481,9 @@ def _build_research_dossier(
             "trial_family_audit": verification.evidence.trial_family_audit,
             "pico_design_audit": verification.evidence.pico_audit,
             "conservative_family_lead_count": verification.evidence.conservative_family_lead_count,
-            "eligible_independent_studies_confirmed": v2.get("confirmed_independent_rct_count") if v2_pass else None,
+            "eligible_independent_studies_confirmed": corpus.get("confirmed_independent_study_count") if corpus_pass else v2.get("confirmed_independent_rct_count") if v2_pass else None,
+            "families_with_extractable_outcomes_confirmed": corpus.get("families_with_extractable_outcomes") if corpus_pass else None,
+            "verified_archived_pdfs": corpus.get("verified_pdf_count") if corpus_pass else None,
             "trials_with_extractable_outcomes_confirmed": v2.get("trials_with_extractable_outcomes") if v2_pass else None,
         },
         "published_review_evidence": [
@@ -508,6 +526,7 @@ def _build_research_dossier(
             meta.get("discovery_published_review_update_audit") or []
         ),
         "review_opportunity": dict(meta.get("discovery_review_opportunity") or {}),
+        "advanced_competition_preflight": dict(meta.get("advanced_competition_preflight") or {}),
         "adaptive_search_audit": dict(meta.get("adaptive_search_audit") or {}),
         "adaptive_retrieval_audit": list(meta.get("adaptive_retrieval_audit") or []),
         "opportunity_mcda": dict(meta.get("opportunity_mcda") or {}),
@@ -519,15 +538,17 @@ def _build_research_dossier(
         "registry_result_reference_audit": dict(meta.get("registry_result_reference_audit") or {}),
         "study_centric_adjudication": v2_packet,
         "scientific_verification_v2": v2,
+        "scientific_verification_corpus": corpus,
+        "disease_corpus_link": dict(meta.get("disease_corpus_link") or {}),
         "oa_evidence_audit": dict(meta.get("oa_evidence_audit") or {}),
 
         "fulltext_search_date_resolutions": list(
             meta.get("discovery_fulltext_search_date_resolutions") or []
         ),
-        "study_screening_and_trial_family_adjudication_complete": bool(v2_pass),
+        "study_screening_and_trial_family_adjudication_complete": bool(v2_pass or corpus_pass),
         "risk_of_bias_complete": False,
         "meta_analysis_performed": False,
-        "independent_literature_confirmation_required": not v2_pass,
+        "independent_literature_confirmation_required": not (v2_pass or corpus_pass),
         "next_actions": [
             "Re-run database-specific searches and check all PARTIAL / ACCESS_FAILED queries.",
             "Verify overlapping published reviews, PROSPERO and OSF records, their last actual search dates, and update value.",
