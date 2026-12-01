@@ -154,7 +154,7 @@ def make_map(records, disease, *, source_audit=None, max_clusters=24):
         if _review_or_protocol(row):
             reviews.append({"pmid": pmid, "title": row["title"]})
             continue
-        cues = _design_cues(row)
+        cues = row.get("design_cues") or _design_cues(row)
         for cue in cues:
             design_ids[cue].append(pmid)
         for term in _concepts(row, disease):

@@ -133,10 +133,11 @@ def _within_specialty(candidate, specialty: str) -> bool:
     return scope in declared or declared in scope and bool(declared)
 
 def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
+    corpus_enabled = os.getenv("SCIMED_DISEASE_CORPUS_FIRST", "0") == "1" and job.specialty.strip().casefold() == "cardiology"
     if os.getenv('SCIMED_RCT_FIRST','0')=='1':
         from .rct_worker import process_rct_job,SEED
         from scimed_scout.discovery.rct_first import should_route
-        if store.load_step(job.id,SEED) or (should_route(job.specialty,job.question_type) and not store.load_step(job.id,GENERATION)):
+        if store.load_step(job.id,SEED) or (not corpus_enabled and should_route(job.specialty,job.question_type) and not store.load_step(job.id,GENERATION)):
             return process_rct_job(job,store)
     store.ensure_active(job.id)
     history_rows = store.recent_completed_jobs(
@@ -243,11 +244,9 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                     evidence_map = collect_evidence_map(job.specialty, job.question_type,
                         rotation_index=seed_rotation_index, cancellation_check=lambda: store.ensure_active(job.id))
                     # Opt-in pilot. Legacy production route and qualification are unchanged.
-                    if os.getenv("SCIMED_DISEASE_CORPUS_FIRST", "0") == "1":
-                        from scimed_scout.discovery.disease_corpus import collect_rotating
-                        evidence_map["disease_corpus"] = collect_rotating(
-                            job.specialty, seed_rotation_index,
-                            cancellation_check=lambda: store.ensure_active(job.id))
+                    if corpus_enabled:
+                        from scimed_scout.discovery.disease_corpus_resume import run_cloud
+                        evidence_map["disease_corpus"] = run_cloud(job, store)
                     store.save_step(job.id, "evidence-seed:v1", {
                         "version": 1, "job_id": job.id, "recent_pubmed_cues": evidence_cues,
                         "published_review_gap_cues": review_gap_cues, "evidence_first_map": evidence_map,
@@ -483,6 +482,7 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                 adaptive_search=True,
                 adaptive_retrieval=True,
                 adaptive_recovery_only=True,
+                strict_first_choice=bool(corpus_enabled or evidence_map.get("disease_corpus")),
             )
             result = orchestrator.run(
                 project_id,

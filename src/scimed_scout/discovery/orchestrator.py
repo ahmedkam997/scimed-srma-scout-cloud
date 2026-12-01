@@ -54,6 +54,7 @@ class ReviewDiscoveryOrchestrator:
         adaptive_recovery_only: bool = False,
         strict_rct_minimum: int = 0,
         scientific_verifier=None,
+        strict_first_choice: bool = False,
     ):
         self.ledger = ledger
         self.clients = {client.name: client for client in clients}
@@ -71,6 +72,7 @@ class ReviewDiscoveryOrchestrator:
         self.adaptive_recovery_only = adaptive_recovery_only
         self.strict_rct_minimum = max(0,int(strict_rct_minimum))
         self.scientific_verifier = scientific_verifier
+        self.strict_first_choice = strict_first_choice
 
     def run(
         self,
@@ -140,6 +142,13 @@ class ReviewDiscoveryOrchestrator:
                         item.decision = "PROVISIONAL — LEGACY QUALIFICATION REQUIRES PICO REASSESSMENT"
                         item.pending.append("TYPE-A: previous gate did not assess PICO/design-supported evidence")
                         item.final_gate_result = None
+        if self.strict_first_choice:
+            for item in results:
+                if item.candidate_status == CandidateStatus.QUALIFIED:
+                    item.candidate_status = CandidateStatus.PROVISIONAL_BACKUP
+                    item.decision = "PROVISIONAL — STRICT FIRST CHOICE REVALIDATION REQUIRED"
+                    item.pending.append("TYPE-A: restored discovery result is not independently qualified")
+                    item.final_gate_result = None
         qualified: list[str] = [item.candidate_id for item in results
                                 if item.candidate_status == CandidateStatus.QUALIFIED]
         for item in results:
@@ -334,6 +343,8 @@ class ReviewDiscoveryOrchestrator:
         if trusted is not None:
             return trusted
         pending.extend(trusted_pending)
+        if self.strict_first_choice:
+            pending.append("TYPE-A: strict First Choice requires independent full-text eligibility, seven extractable study families, design-specific synthesis, competitor verification, balanced MCDA and archive audit; bibliographic leads cannot qualify")
         if self.require_pico_signals and evidence.conservative_family_lead_count >= MIN_DISCOVERY_STUDIES and pico_audit["pico_design_family_leads"] < MIN_DISCOVERY_STUDIES:
             pending.append("TYPE-A: insufficient source-linked PICO/design cues for the minimum family-lead count; unresolved records need title/abstract and full-text assessment")
         strict_ready=True
