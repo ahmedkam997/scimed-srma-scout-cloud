@@ -118,7 +118,7 @@ def run_cloud(job, store):
     current = advance(current, save=lambda s: store.save_step(job.id, KEY, s),
                       check=lambda: store.ensure_active(job.id))
     result = report(current)
-    from .radar_memory import KEY as MEMORY_KEY, fresh as fresh_memory, run as run_memory
+    from .radar_memory import KEY as MEMORY_KEY, fresh as fresh_memory, run as run_memory, next_watch_anchor
     # Publish memory and last scan together: interrupted saves cannot lose
     # either the retrieved records or the date-window acknowledgement.
     saved = store.load_step(job.id, MEMORY_KEY)
@@ -131,6 +131,23 @@ def run_cloud(job, store):
         store.save_step(job.id, MEMORY_KEY, saved)
     if saved["disease"] != current["disease"]:
         raise ValueError("same-job radar scope mismatch")
+    if "independent_watch" not in saved:
+        from copy import deepcopy
+        memory=deepcopy(saved["memory"])
+        anchor=next_watch_anchor(memory,ANCHORS,current["disease"])
+        if anchor:
+            name,query=anchor
+            # Separate disease memory and explicit provenance. No cross-disease
+            # merge into the main corpus, and no claim of a new study family.
+            memory,watch,watch_audit=run_memory(memory,name,query,[],
+                check=lambda:store.ensure_active(job.id))
+            fresh_ids=set(watch_audit["new_pmids"])
+            watch_rows=sorted(watch["records"],key=lambda r:(r["pmid"] not in fresh_ids,r.get("review_or_protocol",False),r["pmid"]))
+            saved={**saved,"memory":memory,"independent_watch":{"disease":name,"audit":watch_audit,
+                "records":watch_rows[:30],"searches":watch["searches"],"qualification_granted":False}}
+        else:
+            saved={**saved,"independent_watch":{}}
+        store.save_step(job.id,MEMORY_KEY,saved)
     radar, memory_audit = saved["radar"], saved["memory_audit"]
     cumulative = saved["memory"]["diseases"][current["disease"]]["records"]
     combined = {**current["records"], **{p:r for p,r in cumulative.items() if p not in current["records"]}}
@@ -144,5 +161,6 @@ def run_cloud(job, store):
     radar_rows=sorted(radar["records"],key=lambda r:(r["pmid"] not in new_pmids,r.get("review_or_protocol",False),r["pmid"]))
     merged["new_evidence_radar"] = {**radar,"records":radar_rows[:100]}
     merged["radar_memory_audit"] = memory_audit
+    merged["independent_radar_watch"] = saved["independent_watch"]
     merged["source_audit"]["union_report_count"] = len(combined)
     return merged

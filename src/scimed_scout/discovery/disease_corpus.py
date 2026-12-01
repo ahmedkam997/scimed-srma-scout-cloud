@@ -24,6 +24,7 @@ ANCHORS = (
     ("pulmonary hypertension", '"Hypertension, Pulmonary"[MeSH Terms] OR "pulmonary hypertension"[tiab]'),
     ("coronary artery disease", '"Coronary Artery Disease"[MeSH Terms] OR "coronary artery disease"[tiab]'),
     ("cardiomyopathy", '"Cardiomyopathies"[MeSH Terms] OR cardiomyopathy[tiab]'),
+    ("TAVI/TAVR", '"Transcatheter Aortic Valve Replacement"[MeSH Terms] OR TAVI[tiab] OR TAVR[tiab] OR "transcatheter aortic valve implantation"[tiab] OR "transcatheter aortic valve replacement"[tiab]'),
 )
 STOP = set("a an and are as at by for from in into is of on or the to versus vs with without using based among after before during study studies patients patient clinical cohort analysis results role effect effects association evaluation assessment outcomes outcome disease diseases treatment management review systematic meta randomized randomised controlled trial prospective retrospective observational diagnostic accuracy".split())
 GENERIC_MESH = {"humans", "male", "female", "adult", "aged", "middle aged", "young adult", "adolescent", "child", "retrospective studies", "prospective studies", "cohort studies", "case-control studies", "follow-up studies", "treatment outcome", "risk factors"}
@@ -268,6 +269,13 @@ def corpus_prompt(report):
             "abstract_excerpt":row.get("abstract","")[:450],"trial_registration_ids":row.get("trial_registration_ids",[]),
             "channels":row.get("radar_sources",[]),"new_to_memory":row["pmid"] in fresh,
             "review_or_protocol":row.get("review_or_protocol",False)},ensure_ascii=False))
+    watch=report.get("independent_radar_watch") or {}
+    watch_fresh=set((watch.get("audit") or {}).get("new_pmids",[]))
+    for row in watch.get("records",[])[:8]:
+        lines.append(json.dumps({"independent_radar_disease":watch.get("disease"),"pmid":row["pmid"],
+            "title":row["title"],"abstract_excerpt":row.get("abstract","")[:450],
+            "trial_registration_ids":row.get("trial_registration_ids",[]),
+            "new_to_memory":row["pmid"] in watch_fresh},ensure_ascii=False))
     if not lines:
         return ""
     return ("DISEASE CORPUS DISCOVERY (unverified report leads): " + str(report["disease"]) +

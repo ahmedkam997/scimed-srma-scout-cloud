@@ -157,3 +157,19 @@ def run(memory, disease, query, corpus, *, today=None, scanner=None, check=None)
     result=(scanner or scan)(query,list(union.values()),today=now,check=check,**planned)
     audit=apply(state,result,planned,now,corpus)
     return validate(memory),result,audit
+
+
+def next_watch_anchor(memory, anchors, current_disease):
+    """Independent round-robin radar schedule, even while a large corpus is building."""
+    cursor=memory.get("watch_cursor",0)
+    if type(cursor) is not int or cursor<0:
+        raise ValueError("invalid radar cursor")
+    if len(anchors)<2:
+        return None
+    for offset in range(len(anchors)):
+        index=(cursor+offset)%len(anchors)
+        name,query=anchors[index]
+        if name!=current_disease:
+            memory["watch_cursor"]=(index+1)%len(anchors)
+            return name,query
+    return None

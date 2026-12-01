@@ -67,3 +67,13 @@ def test_radar_only_report_reaches_prompt():
             "radar_memory_audit":{"new_pmids":["123"]}}
     assert '"pmid": "123"' in corpus_prompt(report)
     assert '"new_to_memory": true' in corpus_prompt(report)
+
+
+def test_independent_anchor_schedule_does_not_wait_for_corpus_completion():
+    from scimed_scout.discovery.radar_memory import next_watch_anchor
+    memory=fresh()
+    anchors=[("A","a"),("B","b"),("C","c")]
+    assert next_watch_anchor(memory,anchors,"A")==("B","b")
+    assert next_watch_anchor(memory,anchors,"A")==("C","c")
+    assert next_watch_anchor(memory,anchors,"A")==("B","b")
+    assert next_watch_anchor(memory,anchors,"B")==("C","c")
