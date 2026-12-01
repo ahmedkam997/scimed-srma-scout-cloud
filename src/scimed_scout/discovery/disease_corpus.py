@@ -41,7 +41,8 @@ def parse_nbib(raw: str) -> list[dict]:
             if len(pmids) == 1 and re.fullmatch(r"[1-9]\d*", pmids[0]):
                 records.append({"pmid": pmids[0], "title": " ".join(fields.get("TI", [])),
                     "abstract": " ".join(fields.get("AB", [])), "types": fields.get("PT", []),
-                    "mesh": fields.get("MH", []), "date": " ".join(fields.get("DP", []))})
+                    "mesh": fields.get("MH", []), "date": " ".join(fields.get("DP", [])),
+                    "trial_registration_ids": fields.get("SI", [])})
         fields.clear()
 
     for line in raw.splitlines():
@@ -86,7 +87,7 @@ def _concepts(row, disease):
 
 def _review_or_protocol(row):
     types = {str(t).casefold() for t in row.get("types", [])}
-    return bool(types & {"review", "systematic review", "meta-analysis", "study protocol", "editorial", "letter", "comment"}) or bool(REVIEW.search(row.get("title", "")))
+    return bool(types & {"review", "systematic review", "meta-analysis", "study protocol", "clinical trial protocol", "editorial", "letter", "comment"}) or bool(REVIEW.search(row.get("title", "")))
 
 
 def _design_cues(row):

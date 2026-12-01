@@ -74,11 +74,8 @@ def advance(state, *, client=None, fetcher=None, save=None, check=None, max_reco
         for p in batch:
             row = found.get(p)
             if row and row.get("pubmed_efetch_title"):
-                record = {"pmid": p, "title": row["pubmed_efetch_title"],
-                          "abstract": row["abstractText"], "types": row["pubtype"],
-                          "mesh": [m["descriptor"] for m in row["mesh_headings"]]}
-                record["design_cues"] = _design_cues(record)
-                record["abstract"] = record["abstract"][:450]
+                from .new_evidence_radar import compact
+                record = compact(p, row)
                 state["records"][p] = record
                 state["failures"].pop(p, None)
             else:
@@ -118,5 +115,22 @@ def run_cloud(job, store):
         historical = store.latest_disease_corpus_checkpoint(job, KEY)
         current = next_cycle(historical) if historical and historical.get("terminal") else historical
         current = current or fresh()
-    return report(advance(current, save=lambda s: store.save_step(job.id, KEY, s),
-                          check=lambda: store.ensure_active(job.id)))
+    current = advance(current, save=lambda s: store.save_step(job.id, KEY, s),
+                      check=lambda: store.ensure_active(job.id))
+    result = report(current)
+    from .new_evidence_radar import scan
+    radar_key = "new-evidence-radar:v1"
+    radar = store.load_step(job.id, radar_key)
+    if radar is None:
+        radar = scan(current["inventory"]["query"], list(current["records"].values()),
+                     rotation=len(current["records"])//60, check=lambda: store.ensure_active(job.id))
+        store.save_step(job.id, radar_key, radar)
+    combined = {**current["records"], **{r["pmid"]:r for r in radar["records"] if r["pmid"] not in current["records"]}}
+    merged = make_map(list(combined.values()), current["disease"], source_audit=result["source_audit"])
+    merged["prompt_rotation"] = result["prompt_rotation"]
+    merged["concept_inventory_counts"] = {k:len(v) for k,v in merged.pop("concept_inventory").items()}
+    merged["review_or_protocol_lead_count"] = len(merged["review_or_protocol_leads"])
+    merged["review_or_protocol_leads"] = merged["review_or_protocol_leads"][:30]
+    merged["new_evidence_radar"] = {**radar,"records":radar["records"][:100]}
+    merged["source_audit"]["union_report_count"] = len(combined)
+    return merged
