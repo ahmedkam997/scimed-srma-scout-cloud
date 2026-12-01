@@ -473,14 +473,18 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
             pubmed_client = next(
                 (source for source in source_clients if source.name == "PubMed"), None
             )
+            strict_corpus = bool(corpus_enabled or evidence_map.get("disease_corpus"))
+            from scimed_scout.discovery.advanced_competition import AdvancedCompetitionPreflight
             preflight = (
+                AdvancedCompetitionPreflight(pubmed_client, source_clients, max_candidates=20, per_query=10,
+                    max_competition_candidates=5, pause_seconds=1.0, review_risk_preflight=True)
+                if strict_corpus and pubmed_client is not None else
                 FocusedEvidencePreflight(
                     pubmed_client, max_candidates=20, per_query=10,
                     pause_seconds=1.0, review_risk_preflight=True,
                 )
                 if pubmed_client is not None else None
             )
-            strict_corpus = bool(corpus_enabled or evidence_map.get("disease_corpus"))
             from scimed_scout.discovery.strict_corpus_verification import TrustedCorpusDirectory
             strict_verifier = TrustedCorpusDirectory.from_env() if strict_corpus else None
             orchestrator = ReviewDiscoveryOrchestrator(

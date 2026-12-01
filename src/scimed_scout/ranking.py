@@ -86,7 +86,10 @@ class CandidateRankingService:
             preflight = (by_id[item.candidate_id].metadata or {}).get("evidence_preflight") or {}
             if preflight.get("status") != "SEARCHED_POSITIVE":
                 return 0
-            return max(0, min(22, int(preflight.get("priority_signal") or 0)))
+            advanced=(by_id[item.candidate_id].metadata or {}).get("advanced_competition_preflight") or {}
+            # Do not stack overlapping penalties from both preflights.
+            extra=max(0,int(advanced.get("priority_penalty") or 0)-int(preflight.get("review_overlap_priority_penalty") or 0))
+            return max(0, min(22, int(preflight.get("priority_signal") or 0))-extra)
 
         def cluster_priority(item: RankingResult) -> int:
             meta = by_id[item.candidate_id].metadata or {}
