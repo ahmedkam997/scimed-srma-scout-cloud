@@ -184,7 +184,7 @@ def evaluate(packet, bundle, keys, coverage, policy, *, archive_verify=None):
             "unique_primary_study_candidates": design.get("valid_study_rows", 0),
             "complete_literature_sources": complete,
             "sources": [{"source": n, "status": coverage.source_statuses[n].value} for n in sorted(names) if n in coverage.source_statuses],
-            "unresolved_type_a": blockers})
+            "unresolved_type_a": blockers}, strict_first_choice=True)
         gate["verification_method"] = VERSION
         gate["snapshot_sha256"] = binding["snapshot_sha256"]
         passed = gate["all_discovery_gates_passed"] and not blockers

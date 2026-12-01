@@ -57,6 +57,8 @@ def test_signed_synthetic_positive_and_missing_archive_negative():
     assert result["confirmed_independent_study_count"]==7
     assert result["verified_pdf_count"]==7
     assert len(result["gate_result"]["gates"])==15
+    assert result["gate_result"]["gates"][1]["requirement"] == ">= 7"
+    assert result["gate_result"]["gates"][5]["requirement"] == ">= 4/5"
     assert result["balanced_mcda"]["publication_oriented_score"]==80
     assert not evaluate(packet,sign(data),KEYS,coverage,policy)["qualification_granted"]
     assert not evaluate(packet,sign(data),KEYS,coverage,policy,archive_verify=lambda row: False)["qualification_granted"]
