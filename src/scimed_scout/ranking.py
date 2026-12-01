@@ -89,8 +89,10 @@ class CandidateRankingService:
             return max(0, min(22, int(preflight.get("priority_signal") or 0)))
 
         def cluster_priority(item: RankingResult) -> int:
-            link = (by_id[item.candidate_id].metadata or {}).get("evidence_first_link") or {}
-            return max(0, min(8, int(link.get("priority_signal") or 0))) if link.get("links") else 0
+            meta = by_id[item.candidate_id].metadata or {}
+            links = [meta.get("evidence_first_link") or {}, meta.get("disease_corpus_link") or {}]
+            return max((max(0, min(8, int(link.get("priority_signal") or 0)))
+                        for link in links if link.get("links")), default=0)
 
         ranked = sorted(
             (

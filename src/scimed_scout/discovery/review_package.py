@@ -519,6 +519,7 @@ def _build_research_dossier(
         "registry_result_reference_audit": dict(meta.get("registry_result_reference_audit") or {}),
         "study_centric_adjudication": v2_packet,
         "scientific_verification_v2": v2,
+        "disease_corpus_link": dict(meta.get("disease_corpus_link") or {}),
         "oa_evidence_audit": dict(meta.get("oa_evidence_audit") or {}),
 
         "fulltext_search_date_resolutions": list(

@@ -265,6 +265,29 @@ def corpus_prompt(report):
             "Competitor and full-text verification remain mandatory.\n" + "\n".join(lines))
 
 
+def link_corpus_candidate(candidate, report):
+    """Literal concept matches are navigation leads, never verified PICO."""
+    if not report:
+        return {}
+    q = str(candidate.question_type or "").upper()
+    strata = {"EFFECTIVENESS": "RCT", "NETWORK_META_ANALYSIS": "RCT",
+              "PROGNOSIS": "PROGNOSIS", "DIAGNOSTIC_ACCURACY": "DTA"}
+    clusters = (report.get("design_clusters") or {}).get(strata.get(q, "OTHER"), [])
+    text = " ".join(_words(" ".join([candidate.title or "", candidate.population or "",
+                    candidate.intervention_exposure_index_test or "", candidate.comparator_reference or ""])))
+    hits = []
+    for c in clusters:
+        term = " ".join(_words(c["concept"]))
+        if term and (" " + term + " ") in (" " + text + " "):
+            hits.append({"concept": c["concept"], "report_lead_count": c["report_lead_count"],
+                         "pmids": c["pmids"][:20]})
+    hits.sort(key=lambda c: (-c["report_lead_count"], c["concept"]))
+    return {"disease": report.get("disease"), "links": hits[:5],
+            "priority_signal": min(8, max((x["report_lead_count"] for x in hits), default=0)),
+            "eligibility_confirmed": False, "novelty_confirmed": False,
+            "status": "CORPUS_CONCEPT_MATCH_NOT_PICO_VERIFIED" if hits else "NO_LITERAL_CORPUS_CONCEPT_MATCH"}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--disease", required=True)

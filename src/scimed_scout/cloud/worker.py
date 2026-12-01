@@ -213,6 +213,15 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                     review_gap_cues = saved_seeds.get("published_review_gap_cues") or []
                     evidence_map = saved_seeds.get("evidence_first_map") or {}
                     deferred_seed_cues = saved_seeds.get("deferred_seed_cues") or []
+                elif corpus_enabled:
+                    from scimed_scout.discovery.disease_corpus_resume import run_cloud
+                    evidence_cues, review_gap_cues, deferred_seed_cues = [], [], []
+                    evidence_map = {"disease_corpus": run_cloud(job, store), "clusters": []}
+                    store.save_step(job.id, "evidence-seed:v1", {
+                        "version": 1, "job_id": job.id, "recent_pubmed_cues": evidence_cues,
+                        "published_review_gap_cues": review_gap_cues, "evidence_first_map": evidence_map,
+                        "deferred_seed_cues": deferred_seed_cues,
+                    })
                 else:
                     # Spread source-grounded brainstorming over independent clinical
                     # subfields; do not spend the whole run on one latest-paper theme.
@@ -243,10 +252,6 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                                             for cue in review_gap_cues}.values())
                     evidence_map = collect_evidence_map(job.specialty, job.question_type,
                         rotation_index=seed_rotation_index, cancellation_check=lambda: store.ensure_active(job.id))
-                    # Opt-in pilot. Legacy production route and qualification are unchanged.
-                    if corpus_enabled:
-                        from scimed_scout.discovery.disease_corpus_resume import run_cloud
-                        evidence_map["disease_corpus"] = run_cloud(job, store)
                     store.save_step(job.id, "evidence-seed:v1", {
                         "version": 1, "job_id": job.id, "recent_pubmed_cues": evidence_cues,
                         "published_review_gap_cues": review_gap_cues, "evidence_first_map": evidence_map,
@@ -291,9 +296,8 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                     design_scope=[],
                     count=job.candidate_count,
                     additional_context=(
-                        evidence_map_prompt(evidence_map) + "\n" + cue_prompt(evidence_cues) + "\n" + review_gap_prompt(review_gap_cues) +
-                        ("\n" + corpus_prompt(evidence_map.get("disease_corpus"))
-                         if evidence_map.get("disease_corpus") else "")
+                        corpus_prompt(evidence_map.get("disease_corpus")) if evidence_map.get("disease_corpus")
+                        else evidence_map_prompt(evidence_map) + "\n" + cue_prompt(evidence_cues) + "\n" + review_gap_prompt(review_gap_cues)
                     ).strip(),
                     progress_callback=generation_progress,
                     recent_topics=prior_topics,
@@ -301,9 +305,11 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                     skipped_recent=recently_skipped,
                 )
             store.ensure_active(job.id)
+            from scimed_scout.discovery.disease_corpus import link_corpus_candidate
             for candidate in candidates:
                 candidate.metadata = {**(candidate.metadata or {}),
-                    "evidence_first_link": link_candidate(candidate, evidence_map)}
+                    "evidence_first_link": link_candidate(candidate, evidence_map),
+                    "disease_corpus_link": link_corpus_candidate(candidate, evidence_map.get("disease_corpus"))}
                 ledger.upsert_candidate(candidate)
             outside_scope = [candidate for candidate in candidates if not _within_specialty(candidate, job.specialty)]
             if outside_scope:
@@ -623,6 +629,7 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                     "recent_pubmed_cues": evidence_cues,
                     "published_review_gap_cues": review_gap_cues,
                     "evidence_first_map": evidence_map,
+                    "disease_corpus_anchored_candidates": sum(bool((c.metadata or {}).get("disease_corpus_link", {}).get("links")) for c in candidates),
                     "source_cluster_anchored_candidates": sum(bool((c.metadata or {}).get("evidence_first_link", {}).get("links")) for c in candidates),
                     "seed_rotation_index": seed_rotation_index,
                     "saturated_prior_intervention_themes": saturated_themes[:20],
