@@ -273,7 +273,7 @@ class ReviewDiscoveryOrchestrator:
         if not self.strict_first_choice:
             return None, []
         if self.strict_corpus_verifier is None:
-            return None, ["TYPE-A: trusted corpus adjudication and authorized Drive verification unavailable"]
+            return None, ["TYPE-A: trusted independent scientific adjudication unavailable"]
         from .scientific_verification_v2 import snapshot
         from .strict_corpus_verification import VERSION
         try:
@@ -287,7 +287,7 @@ class ReviewDiscoveryOrchestrator:
                 and gate.get("verification_method") == VERSION and gate.get("all_discovery_gates_passed") is True
                 and not gate.get("unresolved_type_a") and gate.get("decision") == "QUALIFIED — FIRST-CHOICE REVIEW TOPIC"):
             self.ledger.set_candidate_status(candidate.candidate_id, CandidateStatus.QUALIFIED)
-            self._append_decision(candidate, decision=gate["decision"], reason="Trusted signed design-specific review and live PDF archive verified",
+            self._append_decision(candidate, decision=gate["decision"], reason="Trusted signed design-specific scientific review verified; PDF archive optional",
                 payload={"scope": VERSION, "scientific_verification": verified, "final_gate_result": gate})
             return DiscoveryCandidateResult(candidate.candidate_id, ranking_score, coverage, evidence, [], gate["decision"],
                                             CandidateStatus.QUALIFIED, gate), []
@@ -389,7 +389,7 @@ class ReviewDiscoveryOrchestrator:
             return trusted
         pending.extend(trusted_pending)
         if self.strict_first_choice:
-            pending.append("TYPE-A: strict First Choice requires independent full-text eligibility, seven extractable study families, design-specific synthesis, competitor verification, balanced MCDA and archive audit; bibliographic leads cannot qualify")
+            pending.append("TYPE-A: strict First Choice requires independent full-text eligibility, seven extractable study families, design-specific synthesis, competitor verification and balanced MCDA; bibliographic leads cannot qualify")
         if self.require_pico_signals and evidence.conservative_family_lead_count >= MIN_DISCOVERY_STUDIES and pico_audit["pico_design_family_leads"] < MIN_DISCOVERY_STUDIES:
             pending.append("TYPE-A: insufficient source-linked PICO/design cues for the minimum family-lead count; unresolved records need title/abstract and full-text assessment")
         strict_ready=True

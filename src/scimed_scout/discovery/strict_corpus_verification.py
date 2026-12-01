@@ -1,4 +1,4 @@
-"""Strict corpus First Choice: signed source-linked evidence + verified PDF archive.
+"""Strict corpus First Choice: signed source-linked evidence; optional PDF archive.
 
 The original V2 RCT update/correction verifier is not weakened or replaced.
 This experimental verifier supports novel questions and a narrow pairwise RCT
@@ -90,7 +90,7 @@ def evaluate(packet, bundle, keys, coverage, policy, *, archive_verify=None):
             fail("Independent verification of source search methods and limits missing")
         if not evidence(data.get("clinical_scope_evidence")):
             fail("Source-backed clinical scope missing")
-        for name in ("studies", "outcomes", "competitor_decisions", "excluded_reports", "pdf_archive"):
+        for name in ("studies", "outcomes", "competitor_decisions", "excluded_reports"):
             if not isinstance(data.get(name), list) or not all(isinstance(r, dict) and isinstance(r.get("reviewers"), list)
                     and set(r["reviewers"]) == set(reviewers) for r in data[name]):
                 raise ValueError("missing row-level independent approval: "+name)
@@ -170,20 +170,35 @@ def evaluate(packet, bundle, keys, coverage, policy, *, archive_verify=None):
             row = rating_inputs.get(k) or {}
             if not nonempty(row.get("counterevidence")) or not nonempty(row.get("uncertainty")):
                 fail("Missing MCDA counterevidence or uncertainty: "+k)
-        # All included reports, not just one paper per family, require verified PDFs.
-        if archive_verify is None:
-            fail("Authorized live Google Drive archive verifier unavailable")
+        # User policy: physical PDF retrieval/Drive archiving and byte
+        # verification are optional delivery tasks, not scientific gates.
+        # Full-text scientific eligibility and extraction remain mandatory.
         archived, file_ids = set(), set()
-        for row in data["pdf_archive"]:
+        archive_warnings = []
+        archive_rows = data.get("pdf_archive") or []
+        if not isinstance(archive_rows, list):
+            archive_warnings.append("Optional archive manifest malformed")
+            archive_rows = []
+        for row in archive_rows:
+            if not isinstance(row,dict):
+                archive_warnings.append("Invalid optional archive entry"); continue
             rid, fid = row.get("report_id"), row.get("file_id")
-            if (rid not in covered or rid in archived or not nonempty(fid) or fid in file_ids or
+            if (not isinstance(rid,str) or rid not in covered or rid in archived or not nonempty(fid) or fid in file_ids or
+                not isinstance(row.get("reviewers"),list) or set(row["reviewers"]) != set(reviewers) or
                 row.get("full_text_identity_confirmed") is not True or not source_linked(row.get("identity_evidence"), primary[rid])):
-                fail("Archive identity or coverage unresolved"); continue
-            if archive_verify is None or archive_verify(row) is not True:
-                fail("Actual archived PDF not verified: "+rid); continue
+                archive_warnings.append("Optional archive identity unresolved"); continue
+            try:
+                ok = archive_verify is not None and archive_verify(row) is True
+            except Exception:
+                ok = False
+            if not ok:
+                archive_warnings.append("Optional archived PDF not verified: "+rid); continue
             archived.add(rid); file_ids.add(fid)
-        if archived != covered:
-            fail("Included-study PDF archive incomplete")
+        pdf_handoff = [{"report_id":rid,"title":primary[rid].get("title",""),
+                        "url":primary[rid].get("url",""),"pmid":primary[rid].get("pmid",[]),
+                        "doi":primary[rid].get("doi",[]),
+                        "status":"VERIFIED_ARCHIVE" if rid in archived else "USER_VERIFICATION_PENDING"}
+                       for rid in sorted(covered)]
         names = {n for n in policy.literature_sources if coverage.source_statuses.get(n) in DEFINITIVE}
         complete = len(names)
         if policy.require_prospero: names.add("PROSPERO")
@@ -208,7 +223,10 @@ def evaluate(packet, bundle, keys, coverage, policy, *, archive_verify=None):
                 "gate_result": gate, "snapshot_sha256": binding["snapshot_sha256"],
                 "confirmed_independent_study_count": design.get("valid_study_rows", 0),
                 "families_with_extractable_outcomes": design.get("extractable_family_rows", 0),
-                "verified_pdf_count": len(archived), "reviewers": reviewers, "design": design,
+                "verified_pdf_count": len(archived), "pdf_archive_required": False,
+                "pdf_archive_status":"VERIFIED" if covered and archived==covered else "OPTIONAL_USER_VERIFICATION_PENDING",
+                "pdf_archive_warnings":archive_warnings,"pdf_handoff":pdf_handoff,
+                "reviewers": reviewers, "design": design,
                 "balanced_mcda": assessment["assessment"], "route":route,
                 "update_or_correction_audits":route_audit["audits"], "human_review_attested": True,
                 "scientific_truth_verified_by_software": False}
@@ -217,7 +235,7 @@ def evaluate(packet, bundle, keys, coverage, policy, *, archive_verify=None):
                 "blockers": [*blockers, "Invalid or incomplete strict submission: "+type(exc).__name__]}
 
 class TrustedCorpusDirectory:
-    def __init__(self, directory, keys, archive_verify):
+    def __init__(self, directory, keys, archive_verify=None):
         self.directory, self.keys, self.archive_verify = Path(directory), keys, archive_verify
 
     def __call__(self, packet, coverage, policy):
@@ -235,7 +253,8 @@ class TrustedCorpusDirectory:
         keyfile = os.getenv("SCIMED_TRUSTED_REVIEWER_KEYS_FILE")
         token = os.getenv("SCIMED_DRIVE_ACCESS_TOKEN")
         folder = os.getenv("SCIMED_DRIVE_INCLUDED_FOLDER_ID")
-        if not all((directory, keyfile, token, folder)):
+        if not all((directory, keyfile)):
             return None
         keys = {k: bytes.fromhex(v) for k,v in json.loads(Path(keyfile).read_text()).items()}
-        return cls(directory, keys, DriveArchiveVerifier(token, folder))
+        archive_verify = DriveArchiveVerifier(token, folder) if token and ID.fullmatch(folder or "") else None
+        return cls(directory, keys, archive_verify)

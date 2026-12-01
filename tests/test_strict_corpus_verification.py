@@ -50,7 +50,7 @@ def fixture():
     coverage=VerificationCoverage({k:SourceStatus.SEARCHED_POSITIVE for k in ("PubMed","Europe PMC","PROSPERO","OSF Registries")},())
     return packet,data,coverage,policy
 
-def test_signed_synthetic_positive_and_missing_archive_negative():
+def test_signed_synthetic_positive_and_optional_archive():
     packet,data,coverage,policy=fixture()
     result=evaluate(packet,sign(data),KEYS,coverage,policy,archive_verify=lambda row: True)
     assert result["qualification_granted"], result["blockers"]
@@ -60,8 +60,16 @@ def test_signed_synthetic_positive_and_missing_archive_negative():
     assert result["gate_result"]["gates"][1]["requirement"] == ">= 7"
     assert result["gate_result"]["gates"][5]["requirement"] == ">= 4/5"
     assert result["balanced_mcda"]["publication_oriented_score"]==80
+    result=evaluate(packet,sign(data),KEYS,coverage,policy)
+    assert result["qualification_granted"] and result["verified_pdf_count"]==0
+    assert result["pdf_archive_required"] is False
+    assert len(result["pdf_handoff"])==7
+    assert all(r["status"]=="USER_VERIFICATION_PENDING" for r in result["pdf_handoff"])
+    assert evaluate(packet,sign(data),KEYS,coverage,policy,archive_verify=lambda row: False)["qualification_granted"]
+    del data["pdf_archive"]
+    assert evaluate(packet,sign(data),KEYS,coverage,policy)["qualification_granted"]
+    data["studies"][0]["full_text_checked"]=False
     assert not evaluate(packet,sign(data),KEYS,coverage,policy)["qualification_granted"]
-    assert not evaluate(packet,sign(data),KEYS,coverage,policy,archive_verify=lambda row: False)["qualification_granted"]
 
 def test_signed_mutation_and_three_point_novelty_fail():
     packet,data,coverage,policy=fixture()
@@ -144,7 +152,7 @@ def test_strict_update_and_correction_keep_all_gates():
         a=result["update_or_correction_audits"][0]
         assert a["absolute_effect_change"]>0.4
         assert len(a["new_study_ids"] if route=="UPDATE" else a["corrected_study_ids"])==4
-        assert not evaluate(p,sign(d),KEYS,c,policy)["qualification_granted"]
+        assert evaluate(p,sign(d),KEYS,c,policy)["qualification_granted"]
 
 def test_update_requires_chronology_baseline_impact_and_full_competition():
     p,d,c,policy=route_fixture()
@@ -174,3 +182,14 @@ def test_corrective_requires_same_study_set_and_real_discrepancy():
     a=d["update_or_correction_audits"][0]
     a["original_analysis_rows"]=[{**r,"evidence":a["baseline_evidence"]} for r in d["outcomes"]]
     assert not verify_route(p,d,c,policy)["qualification_granted"]
+
+
+def test_trusted_directory_does_not_need_drive_credentials(tmp_path,monkeypatch):
+    from scimed_scout.discovery.strict_corpus_verification import TrustedCorpusDirectory
+    keys=tmp_path/"keys.json"
+    keys.write_text(json.dumps({k:v.hex() for k,v in KEYS.items()}))
+    monkeypatch.setenv("SCIMED_TRUSTED_CORPUS_ADJUDICATION_DIR",str(tmp_path))
+    monkeypatch.setenv("SCIMED_TRUSTED_REVIEWER_KEYS_FILE",str(keys))
+    monkeypatch.delenv("SCIMED_DRIVE_ACCESS_TOKEN",raising=False)
+    monkeypatch.delenv("SCIMED_DRIVE_INCLUDED_FOLDER_ID",raising=False)
+    assert TrustedCorpusDirectory.from_env().archive_verify is None
