@@ -305,6 +305,12 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                     skipped_recent=recently_skipped,
                 )
             store.ensure_active(job.id)
+            from scimed_scout.discovery.radar_recheck import signals as radar_recheck_signals, baseline as radar_baseline
+            recheck_queue = radar_recheck_signals(prior_topics, evidence_map.get("disease_corpus"))
+            if recheck_queue:
+                # This is an internal audit queue, not a bypass of deduplication
+                # and never a new final option.
+                store.save_step(job.id,"radar-recheck-queue:v1",{"items":recheck_queue,"qualification_granted":False})
             from scimed_scout.discovery.disease_corpus import link_corpus_candidate
             for candidate in candidates:
                 candidate.metadata = {**(candidate.metadata or {}),
@@ -343,6 +349,7 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                             "verified_candidates": 0,
                             "status_counts": {},
                             "candidate_audits": [],
+                            "radar_recheck_queue": recheck_queue,
                             "recent_topics_skipped": recently_skipped[:40],
                             "recent_topics_skipped_count": len(recently_skipped),
                             "revisit_days": job.revisit_days,
@@ -624,6 +631,7 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                     "desired_options": result.desired_options,
                     "status_counts": status_counts,
                     "candidate_audits": candidate_audits,
+                    "radar_recheck_queue": recheck_queue,
                     "initial_deep_verify_budget": job.max_verify,
                     "bibliographic_preflight": result.bibliographic_preflight_summary,
                     "adaptive_deep_checks_used": result.adaptive_deep_checks_used,
@@ -674,6 +682,7 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                             "outcomes": checked.outcomes,
                             "eligible_designs": checked.eligible_designs,
                             "status": item.candidate_status.value,
+                            "radar_evidence_baseline": radar_baseline(ledger.list_external_evidence(item.candidate_id,"PRIMARY_STUDY")) if strict_corpus else {},
                             "checked_at": datetime.now(timezone.utc).isoformat(),
                         }
                         for item in result.verified
