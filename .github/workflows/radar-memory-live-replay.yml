@@ -1,0 +1,31 @@
+name: radar-memory-live-replay
+on:
+  push:
+    branches: [experiment/disease-corpus-first]
+    paths:
+      - '.github/workflows/radar-memory-live-replay.yml'
+      - 'scripts/radar_memory_live_replay.py'
+      - 'src/scimed_scout/discovery/radar_memory.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  radar-memory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
+      SCIMED_CONTACT_EMAIL: ${{ secrets.SCIMED_CONTACT_EMAIL }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e .
+      - run: python scripts/radar_memory_live_replay.py
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: radar-memory-live
+          path: radar-memory-live.json
+          if-no-files-found: warn

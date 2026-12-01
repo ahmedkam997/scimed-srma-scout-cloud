@@ -29,7 +29,7 @@ ANCHORS = (
 STOP = set("a an and are as at by for from in into is of on or the to versus vs with without using based among after before during study studies patients patient clinical cohort analysis results role effect effects association evaluation assessment outcomes outcome disease diseases treatment management review systematic meta randomized randomised controlled trial prospective retrospective observational diagnostic accuracy".split())
 GENERIC_MESH = {"humans", "male", "female", "adult", "aged", "middle aged", "young adult", "adolescent", "child", "retrospective studies", "prospective studies", "cohort studies", "case-control studies", "follow-up studies", "treatment outcome", "risk factors"}
 TAG = re.compile(r"^([A-Z0-9]{2,4}) *- (.*)$")
-REVIEW = re.compile(r"\b(?:systematic review|meta[- ]analysis|scoping review|umbrella review|review article|narrative review|study protocol)\b", re.I)
+REVIEW = re.compile(r"\b(?:systematic review|meta[- ]analysis|scoping review|umbrella review|review article|narrative review|study protocol|trial protocol|protocol for a randomized|protocol for a randomised)\b", re.I)
 
 
 def parse_nbib(raw: str) -> list[dict]:
