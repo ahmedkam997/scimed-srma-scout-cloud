@@ -31,8 +31,18 @@ def compact(pmid, row):
     record["abstract"] = record["abstract"][:450]
     return record
 
+def protocol_registrations(corpus):
+    result=set()
+    for row in corpus:
+        title=str(row.get("title",""))
+        types=[str(t).casefold() for t in row.get("types",[])]
+        if "clinical trial protocol" in types or re.search(r"\b(?:protocol|rationale and design|design and rationale|rationale, design)\b",title,re.I):
+            result.update(n for n in registrations(row) if NCT.fullmatch(n))
+    return result
+
 def scan(query, corpus, *, client=None, fetcher=None, registry_lookup=None, today=None,
-         days=180, recent_limit=60, protocol_limit=8, rotation=0, check=None):
+         days=180, recent_limit=60, protocol_limit=8, rotation=0, check=None,
+         date_windows=None, scheduled_protocol_ids=None, retry_pmids=()):
     if not 1 <= days <= 730 or not 1 <= recent_limit <= 100 or not 0 <= protocol_limit <= 20:
         raise ValueError("invalid radar budget")
     client = client or PubMedSource()
@@ -58,18 +68,22 @@ def scan(query, corpus, *, client=None, fetcher=None, registry_lookup=None, toda
     # Independently rescue new and newly indexed records. Do not require RCT indexing:
     # the broader date arm can recover observational and diagnostic reports too.
     for field in ("dp", "edat"):
-        term = f'({query}) AND ("{start:%Y/%m/%d}"[{field}] : "{now:%Y/%m/%d}"[{field}])'
+        if date_windows is not None and field not in date_windows:
+            continue
+        window=(date_windows or {}).get(field)
+        lo=date.fromisoformat(window["start"]) if window else start
+        hi=date.fromisoformat(window["end"]) if window else now
+        term = f'({query}) AND ("{lo:%Y/%m/%d}"[{field}] : "{hi:%Y/%m/%d}"[{field}])'
         search(term, recent_limit, "RECENT_"+field.upper())
-    protocol_ids = set()
-    for row in corpus:
-        title = str(row.get("title", ""))
-        types = [str(t).casefold() for t in row.get("types", [])]
-        if "clinical trial protocol" in types or re.search(r"\b(?:protocol|rationale and design|design and rationale|rationale, design)\b", title, re.I):
-            protocol_ids.update(n for n in registrations(row) if NCT.fullmatch(n))
-    ordered = sorted(protocol_ids)
-    if ordered:
-        offset = rotation % len(ordered)
-        ordered = (ordered+ordered)[offset:offset+min(protocol_limit,len(ordered))]
+    for p in retry_pmids:
+        add(p,"RETRY_EXACT_PMID")
+    protocol_ids=protocol_registrations(corpus)
+    ordered=sorted(protocol_ids)
+    if scheduled_protocol_ids is not None:
+        ordered=list(dict.fromkeys(n for n in scheduled_protocol_ids if NCT.fullmatch(n)))[:protocol_limit]
+    elif ordered:
+        offset=rotation % len(ordered)
+        ordered=(ordered+ordered)[offset:offset+min(protocol_limit,len(ordered))]
     if registry_lookup is None:
         http = JsonHttpClient(service="ctgov",timeout=10,retries=0,min_interval=.2)
         registry_lookup = lambda n:http.get_json("https://clinicaltrials.gov/api/v2/studies/"+n)

@@ -118,19 +118,28 @@ def run_cloud(job, store):
     current = advance(current, save=lambda s: store.save_step(job.id, KEY, s),
                       check=lambda: store.ensure_active(job.id))
     result = report(current)
-    from .new_evidence_radar import scan
-    radar_key = "new-evidence-radar:v1"
-    radar = store.load_step(job.id, radar_key)
-    if radar is None:
-        radar = scan(current["inventory"]["query"], list(current["records"].values()),
-                     rotation=len(current["records"])//60, check=lambda: store.ensure_active(job.id))
-        store.save_step(job.id, radar_key, radar)
-    combined = {**current["records"], **{r["pmid"]:r for r in radar["records"] if r["pmid"] not in current["records"]}}
+    from .radar_memory import KEY as MEMORY_KEY, fresh as fresh_memory, run as run_memory
+    # Publish memory and last scan together: interrupted saves cannot lose
+    # either the retrieved records or the date-window acknowledgement.
+    saved = store.load_step(job.id, MEMORY_KEY)
+    if saved is None:
+        prior = store.latest_disease_corpus_checkpoint(job, MEMORY_KEY)
+        memory = prior["memory"] if prior else fresh_memory()
+        memory, radar, memory_audit = run_memory(memory, current["disease"], current["inventory"]["query"],
+            list(current["records"].values()), check=lambda: store.ensure_active(job.id))
+        saved = {"memory":memory,"radar":radar,"memory_audit":memory_audit,"disease":current["disease"]}
+        store.save_step(job.id, MEMORY_KEY, saved)
+    if saved["disease"] != current["disease"]:
+        raise ValueError("same-job radar scope mismatch")
+    radar, memory_audit = saved["radar"], saved["memory_audit"]
+    cumulative = saved["memory"]["diseases"][current["disease"]]["records"]
+    combined = {**current["records"], **{p:r for p,r in cumulative.items() if p not in current["records"]}}
     merged = make_map(list(combined.values()), current["disease"], source_audit=result["source_audit"])
     merged["prompt_rotation"] = result["prompt_rotation"]
     merged["concept_inventory_counts"] = {k:len(v) for k,v in merged.pop("concept_inventory").items()}
     merged["review_or_protocol_lead_count"] = len(merged["review_or_protocol_leads"])
     merged["review_or_protocol_leads"] = merged["review_or_protocol_leads"][:30]
     merged["new_evidence_radar"] = {**radar,"records":radar["records"][:100]}
+    merged["radar_memory_audit"] = memory_audit
     merged["source_audit"]["union_report_count"] = len(combined)
     return merged

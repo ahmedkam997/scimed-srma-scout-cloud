@@ -236,7 +236,7 @@ class SupabaseJobStore:
         owner = job.client_token_hash
         if len(owner) != 64 or any(c not in "0123456789abcdef" for c in owner) or job.revisit_days <= 0:
             return None
-        if step_key != "disease-corpus-state:v1":
+        if step_key not in {"disease-corpus-state:v1", "new-evidence-memory:v1"}:
             raise ValueError("invalid corpus checkpoint key")
         cutoff = datetime.now(timezone.utc) - timedelta(days=min(30, job.revisit_days))
         rows = self._select({"id": f"neq.{job.id}", "client_token_hash": f"eq.{owner}",
