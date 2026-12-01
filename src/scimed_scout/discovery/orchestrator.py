@@ -55,6 +55,7 @@ class ReviewDiscoveryOrchestrator:
         strict_rct_minimum: int = 0,
         scientific_verifier=None,
         strict_first_choice: bool = False,
+        strict_corpus_verifier=None,
     ):
         self.ledger = ledger
         self.clients = {client.name: client for client in clients}
@@ -73,6 +74,7 @@ class ReviewDiscoveryOrchestrator:
         self.strict_rct_minimum = max(0,int(strict_rct_minimum))
         self.scientific_verifier = scientific_verifier
         self.strict_first_choice = strict_first_choice
+        self.strict_corpus_verifier = strict_corpus_verifier
 
     def run(
         self,
@@ -87,8 +89,9 @@ class ReviewDiscoveryOrchestrator:
     ) -> DiscoveryRunResult:
         if min_verify < 1 or max_verify < min_verify:
             raise ValueError("Require 1 <= min_verify <= max_verify")
-        if final_options < 2 or final_options > max_verify:
-            raise ValueError("Require 2 <= final_options <= max_verify")
+        minimum_options = 1 if self.strict_first_choice else 2
+        if final_options < minimum_options or final_options > max_verify:
+            raise ValueError(f"Require {minimum_options} <= final_options <= max_verify")
         if self.ledger.get_project(project_id) is None:
             raise ValueError(f"Project not found: {project_id}")
 
@@ -143,8 +146,16 @@ class ReviewDiscoveryOrchestrator:
                         item.pending.append("TYPE-A: previous gate did not assess PICO/design-supported evidence")
                         item.final_gate_result = None
         if self.strict_first_choice:
-            for item in results:
-                if item.candidate_status == CandidateStatus.QUALIFIED:
+            for index, item in enumerate(results):
+                candidate = self.ledger.get_candidate(item.candidate_id)
+                checked = None
+                if candidate is not None and self.strict_corpus_verifier is not None:
+                    policy = policy_for_question_type(candidate.question_type)
+                    coverage = evaluate_coverage(self.ledger.list_search_log(item.candidate_id), policy)
+                    checked, _ = self._strict_corpus_review(candidate, coverage, policy, item.evidence, item.ranking_score)
+                if checked is not None:
+                    results[index] = checked
+                elif item.candidate_status == CandidateStatus.QUALIFIED:
                     item.candidate_status = CandidateStatus.PROVISIONAL_BACKUP
                     item.decision = "PROVISIONAL — STRICT FIRST CHOICE REVALIDATION REQUIRED"
                     item.pending.append("TYPE-A: restored discovery result is not independently qualified")
@@ -258,9 +269,33 @@ class ReviewDiscoveryOrchestrator:
             )
         return ""
 
+    def _strict_corpus_review(self, candidate, coverage, policy, evidence, ranking_score):
+        if not self.strict_first_choice:
+            return None, []
+        if self.strict_corpus_verifier is None:
+            return None, ["TYPE-A: trusted corpus adjudication and authorized Drive verification unavailable"]
+        from .scientific_verification_v2 import snapshot
+        from .strict_corpus_verification import VERSION
+        try:
+            verified = self.strict_corpus_verifier(snapshot(self.ledger, candidate), coverage, policy)
+        except (ValueError, TypeError, KeyError, OSError) as exc:
+            verified = {"qualification_granted": False, "blockers": ["Trusted corpus verification failed: "+type(exc).__name__]}
+        candidate.metadata = {**(candidate.metadata or {}), "scientific_verification_corpus": verified}
+        self.ledger.upsert_candidate(candidate)
+        gate = verified.get("gate_result") or {}
+        if (coverage.complete and verified.get("version") == VERSION and verified.get("qualification_granted") is True
+                and gate.get("verification_method") == VERSION and gate.get("all_discovery_gates_passed") is True
+                and not gate.get("unresolved_type_a") and gate.get("decision") == "QUALIFIED — FIRST-CHOICE REVIEW TOPIC"):
+            self.ledger.set_candidate_status(candidate.candidate_id, CandidateStatus.QUALIFIED)
+            self._append_decision(candidate, decision=gate["decision"], reason="Trusted signed design-specific review and live PDF archive verified",
+                payload={"scope": VERSION, "scientific_verification": verified, "final_gate_result": gate})
+            return DiscoveryCandidateResult(candidate.candidate_id, ranking_score, coverage, evidence, [], gate["decision"],
+                                            CandidateStatus.QUALIFIED, gate), []
+        return None, ["TYPE-A: "+str(x) for x in verified.get("blockers", [])]
+
     def _trusted_review(self,candidate,coverage,policy,evidence,ranking_score):
         """Only operator-configured verification of this evidence snapshot may qualify."""
-        if not (self.strict_rct_minimum and self.scientific_verifier is not None):
+        if self.strict_first_choice or not (self.strict_rct_minimum and self.scientific_verifier is not None):
             return None, []
         candidate_id=candidate.candidate_id
         from .scientific_verification_v2 import snapshot
@@ -290,6 +325,12 @@ class ReviewDiscoveryOrchestrator:
 
         self._check_cancellation()
         policy = policy_for_question_type(candidate.question_type)
+        if recover_only and self.strict_first_choice and self.strict_corpus_verifier is not None:
+            frozen_coverage = evaluate_coverage(self.ledger.list_search_log(candidate_id), policy)
+            frozen_evidence = discovery_evidence_snapshot(self.ledger, candidate_id)
+            trusted, _ = self._strict_corpus_review(candidate, frozen_coverage, policy, frozen_evidence, ranking_score)
+            if trusted is not None:
+                return trusted
         if recover_only and self.strict_rct_minimum and self.scientific_verifier is not None:
             # Attempt adjudication against the saved evidence BEFORE changing its hash.
             frozen_coverage=evaluate_coverage(self.ledger.list_search_log(candidate_id),policy)
@@ -339,6 +380,10 @@ class ReviewDiscoveryOrchestrator:
         pico_audit, pico_records = assess_pico(candidate, primary_records)
         evidence = replace(evidence, pico_audit=pico_audit)
         pending = list(coverage.blockers)
+        strict_trusted, strict_pending = self._strict_corpus_review(candidate, coverage, policy, evidence, ranking_score)
+        if strict_trusted is not None:
+            return strict_trusted
+        pending.extend(strict_pending)
         trusted, trusted_pending = self._trusted_review(candidate,coverage,policy,evidence,ranking_score)
         if trusted is not None:
             return trusted

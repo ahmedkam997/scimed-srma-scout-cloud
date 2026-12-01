@@ -473,6 +473,9 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                 )
                 if pubmed_client is not None else None
             )
+            strict_corpus = bool(corpus_enabled or evidence_map.get("disease_corpus"))
+            from scimed_scout.discovery.strict_corpus_verification import TrustedCorpusDirectory
+            strict_verifier = TrustedCorpusDirectory.from_env() if strict_corpus else None
             orchestrator = ReviewDiscoveryOrchestrator(
                 ledger,
                 source_clients,
@@ -488,13 +491,14 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                 adaptive_search=True,
                 adaptive_retrieval=True,
                 adaptive_recovery_only=True,
-                strict_first_choice=bool(corpus_enabled or evidence_map.get("disease_corpus")),
+                strict_first_choice=strict_corpus,
+                strict_corpus_verifier=strict_verifier,
             )
             result = orchestrator.run(
                 project_id,
                 min_verify=job.min_verify,
                 max_verify=job.max_verify,
-                final_options=job.final_options,
+                final_options=1 if strict_corpus else job.final_options,
                 limit_per_query=job.limit_per_query,
                 adaptive_extra=min(4, max(2, job.max_verify // 2)),
                 recovery_pass=True,
