@@ -56,3 +56,19 @@ def test_live_bounded_export_is_partial():
     assert result["source_audit"]["status"] == "PARTIAL_CORPUS"
     assert result["source_audit"]["materialized_records"] == 2
     assert not result["qualification_granted"]
+
+
+def test_design_strata_are_leads_not_family_counts():
+    rows = [
+        {"pmid": "11", "title": "Renal function and mortality in amyloidosis",
+         "abstract": "Diagnostic sensitivity was also reported.", "types": ["Journal Article"]},
+        {"pmid": "12", "title": "Renal function and survival in amyloidosis",
+         "abstract": "A prognostic cohort.", "types": ["Journal Article"]},
+        {"pmid": "13", "title": "Renal function after randomized therapy",
+         "types": ["Randomized Controlled Trial"]},
+    ]
+    report = make_map(rows, "amyloidosis")
+    assert report["design_report_lead_counts"] == {"RCT": 1, "PROGNOSIS": 2, "DTA": 1, "OTHER": 0}
+    assert report["design_leads_nonexclusive"] is True
+    assert report["design_clusters"]["PROGNOSIS"][0]["pmids"] == ["11", "12"]
+    assert report["confirmed_independent_eligible_studies"] is None

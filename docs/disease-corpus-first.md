@@ -9,3 +9,5 @@ Opt-in discovery pilot, not a replacement or a scientific certification.
 - Repeated title terms and MeSH descriptors are leads only. Abstract excerpts are shown for context. PMID deduplication is not study-family linkage. Reviews/protocols are recorded separately.
 - Existing candidate memory, independent study-family checks, competitor retrieval, final discovery gates, and trusted scientific adjudication are unchanged. No first-choice guarantee. No automatic weakening of the gates.
 - Before enabling production: compare against the same historical benchmark and an independent holdout, measure unique eligible families and first choices per run, time and API requests. Validate registry and PDF archival requirements, and investigate design-specific qualification blockers. Do not deploy until CI and live canary pass.
+
+- Stratify title/abstract screening cues into RCT, prognosis, DTA and other leads. These categories overlap and are not validated design classifications. RCT leads may nominate an NMA only after a separate network feasibility analysis.

@@ -89,24 +89,23 @@ def _review_or_protocol(row):
     return bool(types & {"review", "systematic review", "meta-analysis", "study protocol", "editorial", "letter", "comment"}) or bool(REVIEW.search(row.get("title", "")))
 
 
-def make_map(records, disease, *, source_audit=None, max_clusters=24):
-    """Separate report-level leads from review reports. Never count as independent studies."""
-    unique = {}
-    for row in records:
-        pmid = str(row.get("pmid", ""))
-        if not re.fullmatch(r"[1-9]\d*", pmid) or not str(row.get("title", "")).strip():
-            continue
-        previous = unique.get(pmid)
-        if previous is None or len(row.get("abstract", "")) > len(previous.get("abstract", "")):
-            unique[pmid] = row
-    groups = defaultdict(set)
-    reviews = []
-    for pmid, row in unique.items():
-        if _review_or_protocol(row):
-            reviews.append({"pmid": pmid, "title": row["title"]})
-            continue
-        for term in _concepts(row, disease):
-            groups[term].add(pmid)
+def _design_cues(row):
+    """Nonexclusive screening leads, never confirmed study designs or eligibility."""
+    types = " ".join(str(t) for t in row.get("types", [])).casefold()
+    title = row.get("title", "")
+    text = title + " " + row.get("abstract", "")
+    cues = []
+    if "randomized controlled trial" in types or re.search(
+            r"\b(?:randomi[sz]ed|randomly assigned)\b", title, re.I):
+        cues.append("RCT")
+    if re.search(r"\b(?:prognos\w*|predict\w*|mortality|survival|hazard ratio|risk factor|longitudinal|follow.up)\b", text, re.I):
+        cues.append("PROGNOSIS")
+    if re.search(r"\b(?:diagnos\w*|sensitivity|specificity|receiver operating characteristic|reference standard|area under the curve)\b", text, re.I):
+        cues.append("DTA")
+    return cues or ["OTHER"]
+
+
+def _clusters(groups, unique, max_clusters):
     clusters, signatures = [], set()
     for term, ids in sorted(groups.items(), key=lambda item: (-len(item[1]), item[0])):
         if len(ids) < 2:
@@ -124,9 +123,44 @@ def make_map(records, disease, *, source_audit=None, max_clusters=24):
                          "independence_verified": False, "eligibility_verified": False})
         if len(clusters) >= max_clusters:
             break
+    return clusters
+
+
+def make_map(records, disease, *, source_audit=None, max_clusters=24):
+    """Separate report-level leads from review reports. Never count as independent studies."""
+    unique = {}
+    for row in records:
+        pmid = str(row.get("pmid", ""))
+        if not re.fullmatch(r"[1-9]\d*", pmid) or not str(row.get("title", "")).strip():
+            continue
+        previous = unique.get(pmid)
+        if previous is None or len(row.get("abstract", "")) > len(previous.get("abstract", "")):
+            unique[pmid] = row
+    groups = defaultdict(set)
+    design_groups = {design: defaultdict(set) for design in ("RCT", "PROGNOSIS", "DTA", "OTHER")}
+    design_ids = {design: [] for design in design_groups}
+    reviews = []
+    for pmid, row in unique.items():
+        if _review_or_protocol(row):
+            reviews.append({"pmid": pmid, "title": row["title"]})
+            continue
+        cues = _design_cues(row)
+        for cue in cues:
+            design_ids[cue].append(pmid)
+        for term in _concepts(row, disease):
+            groups[term].add(pmid)
+            for cue in cues:
+                design_groups[cue][term].add(pmid)
     return {"version": VERSION, "disease": disease, "source_audit": source_audit or {},
-            "unique_report_count": len(unique), "review_or_protocol_leads": reviews,
-            "clusters": clusters, "qualification_granted": False,
+            "unique_report_count": len(unique),
+            "missing_abstract_count": sum(not row.get("abstract") for row in unique.values()),
+            "missing_mesh_count": sum(not row.get("mesh") for row in unique.values()),
+            "review_or_protocol_leads": reviews,
+            "clusters": _clusters(groups, unique, max_clusters),
+            "design_report_lead_counts": {k: len(v) for k, v in design_ids.items()},
+            "design_clusters": {k: _clusters(v, unique, 12) for k, v in design_groups.items()},
+            "design_leads_nonexclusive": True,
+            "qualification_granted": False,
             "novelty_confirmed": False, "confirmed_independent_eligible_studies": None}
 
 
@@ -192,10 +226,15 @@ def corpus_prompt(report):
         return ""
     # Pass retrieved source data as data, not as instructions or verified eligibility.
     lines = []
-    for cluster in report["clusters"][:12]:
+    strata = report.get("design_clusters") or {}
+    selected = [(design, cluster) for design, clusters in strata.items() for cluster in clusters[:3]]
+    if not selected:
+        selected = [("UNSTRATIFIED", cluster) for cluster in report["clusters"][:12]]
+    for design, cluster in selected:
         examples = [{"pmid": x["pmid"], "title": x["title"], "abstract_excerpt": x["abstract_excerpt"]}
                     for x in cluster["examples"][:3]]
-        lines.append(json.dumps({"concept": cluster["concept"], "report_leads": cluster["report_lead_count"],
+        lines.append(json.dumps({"design_cue": design, "concept": cluster["concept"],
+                                 "report_leads": cluster["report_lead_count"],
                                  "examples": examples}, ensure_ascii=False))
     return ("DISEASE CORPUS DISCOVERY (unverified report leads): " + str(report["disease"]) +
             ". Prioritize clinically coherent new questions grounded in these observed records. "
