@@ -93,7 +93,7 @@ class CandidateRankingService:
 
         def cluster_priority(item: RankingResult) -> int:
             meta = by_id[item.candidate_id].metadata or {}
-            links = [meta.get("evidence_first_link") or {}, meta.get("disease_corpus_link") or {}]
+            links = [meta.get("evidence_first_link") or {}, meta.get("disease_corpus_link") or {}, meta.get("competition_first_link") or {}]
             return max((max(0, min(8, int(link.get("priority_signal") or 0)))
                         for link in links if link.get("links")), default=0)
 

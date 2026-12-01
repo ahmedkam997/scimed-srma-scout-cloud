@@ -59,3 +59,8 @@ A bounded independently approved route is supported for parallel individual RCT 
 ## User policy amendment: optional PDF archive (2026-12-01)
 
 Supersedes earlier mandatory physical PDF archive/Drive verification requirements in this experimental branch. Retrieval, download, checksum, folder and byte-level verification are optional, nonblocking delivery tasks. Missing credentials or an absent/failed optional archive cannot prevent scientific qualification. The handoff includes included-report identifiers, links and explicit USER_VERIFICATION_PENDING status for user review. Do not claim files were verified if they were not. Scientific full-text eligibility, independent study families, extractable outcomes, source-linked evidence, trusted independent adjudication, all 15 gates and balanced MCDA remain mandatory and unchanged. No artificial approval or assumption of unavailable full-text evidence is permitted.
+
+
+## Cardiology-wide competition-first experiment
+
+User-directed strategy: prefer broad evidence/competition mapping over exhausting single diseases. `SCIMED_COMPETITION_FIRST=1` opts into a bounded 14-area review-first sample, followed by separate RCT, prognosis and DTA primary report samples; NMA uses RCT comparison leads. Exact PMID EFetch, sampled lexical concept matches and actual abstract cutoff cues anchor generation across areas. This is not a comprehensive map, counts do not establish independent families, and absence of matching review titles never implies novelty. The final advanced competition audit, private history checks and strict design-specific gates are unchanged. Existing corpus/radar modes remain available; no production flag change. The live regression publishes only aggregate metrics, never new private topic drafts.

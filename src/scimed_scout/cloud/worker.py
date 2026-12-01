@@ -133,11 +133,12 @@ def _within_specialty(candidate, specialty: str) -> bool:
     return scope in declared or declared in scope and bool(declared)
 
 def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
+    competition_first = os.getenv("SCIMED_COMPETITION_FIRST", "0") == "1" and job.specialty.strip().casefold() == "cardiology"
     corpus_enabled = os.getenv("SCIMED_DISEASE_CORPUS_FIRST", "0") == "1" and job.specialty.strip().casefold() == "cardiology"
     if os.getenv('SCIMED_RCT_FIRST','0')=='1':
         from .rct_worker import process_rct_job,SEED
         from scimed_scout.discovery.rct_first import should_route
-        if store.load_step(job.id,SEED) or (not corpus_enabled and should_route(job.specialty,job.question_type) and not store.load_step(job.id,GENERATION)):
+        if store.load_step(job.id,SEED) or (not (corpus_enabled or competition_first) and should_route(job.specialty,job.question_type) and not store.load_step(job.id,GENERATION)):
             return process_rct_job(job,store)
     store.ensure_active(job.id)
     history_rows = store.recent_completed_jobs(
@@ -213,6 +214,14 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                     review_gap_cues = saved_seeds.get("published_review_gap_cues") or []
                     evidence_map = saved_seeds.get("evidence_first_map") or {}
                     deferred_seed_cues = saved_seeds.get("deferred_seed_cues") or []
+                elif competition_first:
+                    from scimed_scout.discovery.competition_first import scan
+                    evidence_cues, review_gap_cues, deferred_seed_cues = [], [], []
+                    evidence_map = {"competition_first": scan(rotation=seed_rotation_index,check=lambda:store.ensure_active(job.id)), "clusters":[]}
+                    store.save_step(job.id, "evidence-seed:v1", {
+                        "version":1,"job_id":job.id,"recent_pubmed_cues":[],"published_review_gap_cues":[],
+                        "evidence_first_map":evidence_map,"deferred_seed_cues":[],
+                    })
                 elif corpus_enabled:
                     from scimed_scout.discovery.disease_corpus_resume import run_cloud
                     evidence_cues, review_gap_cues, deferred_seed_cues = [], [], []
@@ -289,6 +298,7 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                         message=f"Generated {found}/{target} complete topic proposals; checking more candidates",
                     )
 
+                from scimed_scout.discovery.competition_first import prompt as competition_first_prompt
                 candidates = generator.generate_and_store(
                     project_id=project_id,
                     specialty=job.specialty,
@@ -296,7 +306,8 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                     design_scope=[],
                     count=job.candidate_count,
                     additional_context=(
-                        corpus_prompt(evidence_map.get("disease_corpus")) if evidence_map.get("disease_corpus")
+                        competition_first_prompt(evidence_map.get("competition_first")) if evidence_map.get("competition_first")
+                        else corpus_prompt(evidence_map.get("disease_corpus")) if evidence_map.get("disease_corpus")
                         else evidence_map_prompt(evidence_map) + "\n" + cue_prompt(evidence_cues) + "\n" + review_gap_prompt(review_gap_cues)
                     ).strip(),
                     progress_callback=generation_progress,
@@ -312,10 +323,12 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                 # and never a new final option.
                 store.save_step(job.id,"radar-recheck-queue:v1",{"items":recheck_queue,"qualification_granted":False})
             from scimed_scout.discovery.disease_corpus import link_corpus_candidate
+            from scimed_scout.discovery.competition_first import link as competition_link
             for candidate in candidates:
                 candidate.metadata = {**(candidate.metadata or {}),
                     "evidence_first_link": link_candidate(candidate, evidence_map),
-                    "disease_corpus_link": link_corpus_candidate(candidate, evidence_map.get("disease_corpus"))}
+                    "disease_corpus_link": link_corpus_candidate(candidate, evidence_map.get("disease_corpus")),
+                    "competition_first_link": competition_link(candidate,evidence_map.get("competition_first"))}
                 ledger.upsert_candidate(candidate)
             outside_scope = [candidate for candidate in candidates if not _within_specialty(candidate, job.specialty)]
             if outside_scope:
@@ -473,7 +486,7 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
             pubmed_client = next(
                 (source for source in source_clients if source.name == "PubMed"), None
             )
-            strict_corpus = bool(corpus_enabled or evidence_map.get("disease_corpus"))
+            strict_corpus = bool(competition_first or corpus_enabled or evidence_map.get("disease_corpus") or evidence_map.get("competition_first"))
             from scimed_scout.discovery.advanced_competition import AdvancedCompetitionPreflight
             preflight = (
                 AdvancedCompetitionPreflight(pubmed_client, source_clients, max_candidates=20, per_query=10,
