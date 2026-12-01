@@ -24,6 +24,7 @@ from scimed_scout.discovery.topic_memory import (
 )
 from scimed_scout.discovery.open_access_dates import OpenAccessSearchDateResolver
 from scimed_scout.discovery.evidence_first import collect_evidence_map, evidence_map_prompt, link_candidate
+from scimed_scout.discovery.disease_corpus import corpus_prompt
 from scimed_scout.discovery.candidate_preflight import FocusedEvidencePreflight
 from scimed_scout.discovery.evidence_seed import (
     recent_pubmed_cues, cue_prompt, recent_review_gap_cues, review_gap_prompt,
@@ -241,6 +242,12 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                                             for cue in review_gap_cues}.values())
                     evidence_map = collect_evidence_map(job.specialty, job.question_type,
                         rotation_index=seed_rotation_index, cancellation_check=lambda: store.ensure_active(job.id))
+                    # Opt-in pilot. Legacy production route and qualification are unchanged.
+                    if os.getenv("SCIMED_DISEASE_CORPUS_FIRST", "0") == "1":
+                        from scimed_scout.discovery.disease_corpus import collect_rotating
+                        evidence_map["disease_corpus"] = collect_rotating(
+                            job.specialty, seed_rotation_index,
+                            cancellation_check=lambda: store.ensure_active(job.id))
                     store.save_step(job.id, "evidence-seed:v1", {
                         "version": 1, "job_id": job.id, "recent_pubmed_cues": evidence_cues,
                         "published_review_gap_cues": review_gap_cues, "evidence_first_map": evidence_map,
@@ -285,7 +292,9 @@ def process_job(job: DiscoveryJob, store: SupabaseJobStore) -> dict[str, Any]:
                     design_scope=[],
                     count=job.candidate_count,
                     additional_context=(
-                        evidence_map_prompt(evidence_map) + "\n" + cue_prompt(evidence_cues) + "\n" + review_gap_prompt(review_gap_cues)
+                        evidence_map_prompt(evidence_map) + "\n" + cue_prompt(evidence_cues) + "\n" + review_gap_prompt(review_gap_cues) +
+                        ("\n" + corpus_prompt(evidence_map.get("disease_corpus"))
+                         if evidence_map.get("disease_corpus") else "")
                     ).strip(),
                     progress_callback=generation_progress,
                     recent_topics=prior_topics,
