@@ -72,3 +72,14 @@ def test_design_strata_are_leads_not_family_counts():
     assert report["design_leads_nonexclusive"] is True
     assert report["design_clusters"]["PROGNOSIS"][0]["pmids"] == ["11", "12"]
     assert report["confirmed_independent_eligible_studies"] is None
+
+
+def test_review_sized_cells_not_drowned_by_generic_terms():
+    rows = [{"pmid": str(i + 100), "title": ("Sex differences" if i < 7 else "Other topic") +
+             " in amyloidosis", "abstract": "Mortality", "mesh": ["Generic heading"]}
+            for i in range(100)]
+    report = make_map(rows, "amyloidosis")
+    clusters = report["design_clusters"]["PROGNOSIS"]
+    assert clusters[0]["pmids"] == [str(i+100) for i in range(7)]
+    assert any(x["concept"] == "sex differences" for x in report["concept_inventory"]["PROGNOSIS"])
+    assert not report["qualification_granted"]

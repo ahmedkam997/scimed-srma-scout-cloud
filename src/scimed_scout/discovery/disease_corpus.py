@@ -106,8 +106,18 @@ def _design_cues(row):
 
 
 def _clusters(groups, unique, max_clusters):
+    # Priority is heuristic, not novelty. Preserve narrower review-sized cells
+    # ahead of generic high-frequency headings and very small single-report themes.
+    def priority(item):
+        term, ids = item
+        n = len(ids)
+        if not n:
+            return (3, 0, 0, term)
+        band = 0 if 7 <= n <= 60 else 1 if 2 <= n < 7 else 2
+        title_support = sum(term in " ".join(_words(unique[p]["title"])) for p in ids)
+        return (band, -min(n, 20), -title_support / n, term)
     clusters, signatures = [], set()
-    for term, ids in sorted(groups.items(), key=lambda item: (-len(item[1]), item[0])):
+    for term, ids in sorted(groups.items(), key=priority):
         if len(ids) < 2:
             continue
         signature = tuple(sorted(ids))
@@ -158,7 +168,10 @@ def make_map(records, disease, *, source_audit=None, max_clusters=24):
             "review_or_protocol_leads": reviews,
             "clusters": _clusters(groups, unique, max_clusters),
             "design_report_lead_counts": {k: len(v) for k, v in design_ids.items()},
-            "design_clusters": {k: _clusters(v, unique, 12) for k, v in design_groups.items()},
+            "design_clusters": {k: _clusters(v, unique, 48) for k, v in design_groups.items()},
+            "concept_inventory": {k: [{"concept": term, "report_lead_count": len(ids)}
+                                       for term, ids in sorted(v.items()) if len(ids) >= 7]
+                                  for k, v in design_groups.items()},
             "design_leads_nonexclusive": True,
             "qualification_granted": False,
             "novelty_confirmed": False, "confirmed_independent_eligible_studies": None}
@@ -218,7 +231,9 @@ def collect_rotating(specialty, rotation_index=0, *, cancellation_check=None):
         return {"version": VERSION, "status": "SPECIALTY_NOT_CONFIGURED", "clusters": [],
                 "qualification_granted": False}
     disease, query = ANCHORS[rotation_index % len(ANCHORS)]
-    return collect_live(disease, query, cancellation_check=cancellation_check)
+    report = collect_live(disease, query, cancellation_check=cancellation_check)
+    report["prompt_rotation"] = rotation_index // len(ANCHORS)
+    return report
 
 
 def corpus_prompt(report):
@@ -227,7 +242,13 @@ def corpus_prompt(report):
     # Pass retrieved source data as data, not as instructions or verified eligibility.
     lines = []
     strata = report.get("design_clusters") or {}
-    selected = [(design, cluster) for design, clusters in strata.items() for cluster in clusters[:3]]
+    rotation = int(report.get("prompt_rotation", 0))
+    selected = []
+    for design, clusters in strata.items():
+        if not clusters:
+            continue
+        offset = (rotation * 3) % len(clusters)
+        selected.extend((design, cluster) for cluster in (clusters + clusters)[offset:offset+min(3, len(clusters))])
     if not selected:
         selected = [("UNSTRATIFIED", cluster) for cluster in report["clusters"][:12]]
     for design, cluster in selected:
