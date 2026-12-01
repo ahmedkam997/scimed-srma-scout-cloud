@@ -108,6 +108,7 @@ def build_discovery_review_package(
             "novelty_hypothesis": candidate.novelty_hypothesis,
             "search_terms": list(candidate.search_terms or []),
             "preflight_bibliographic_evidence": dict((candidate.metadata or {}).get("evidence_preflight") or {}),
+            "advanced_competition_preflight": dict((candidate.metadata or {}).get("advanced_competition_preflight") or {}),
             "evidence_first_link": dict((candidate.metadata or {}).get("evidence_first_link") or {}),
             "adaptive_search_audit": dict((candidate.metadata or {}).get("adaptive_search_audit") or {}),
             "triage": discovery_triage(verification),
@@ -216,6 +217,7 @@ def build_discovery_review_package(
             "novelty_hypothesis": candidate.novelty_hypothesis,
             "search_terms": list(candidate.search_terms or []),
             "preflight_bibliographic_evidence": dict(metadata.get("evidence_preflight") or {}),
+            "advanced_competition_preflight": dict(metadata.get("advanced_competition_preflight") or {}),
             "evidence_first_link": dict(metadata.get("evidence_first_link") or {}),
             "adaptive_search_audit": dict(metadata.get("adaptive_search_audit") or {}),
             "triage": discovery_triage(
@@ -524,6 +526,7 @@ def _build_research_dossier(
             meta.get("discovery_published_review_update_audit") or []
         ),
         "review_opportunity": dict(meta.get("discovery_review_opportunity") or {}),
+        "advanced_competition_preflight": dict(meta.get("advanced_competition_preflight") or {}),
         "adaptive_search_audit": dict(meta.get("adaptive_search_audit") or {}),
         "adaptive_retrieval_audit": list(meta.get("adaptive_retrieval_audit") or []),
         "opportunity_mcda": dict(meta.get("opportunity_mcda") or {}),
