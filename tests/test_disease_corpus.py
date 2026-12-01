@@ -83,3 +83,19 @@ def test_review_sized_cells_not_drowned_by_generic_terms():
     assert clusters[0]["pmids"] == [str(i+100) for i in range(7)]
     assert any(x["concept"] == "sex differences" for x in report["concept_inventory"]["PROGNOSIS"])
     assert not report["qualification_granted"]
+
+
+def test_corpus_link_keeps_design_and_leads_separate():
+    from types import SimpleNamespace
+    from scimed_scout.discovery.disease_corpus import link_corpus_candidate
+    cluster = {"concept": "sex differences", "report_lead_count": 7, "pmids": ["1", "2"]}
+    report = {"disease": "amyloidosis", "design_clusters": {"PROGNOSIS": [cluster], "RCT": []}}
+    candidate = SimpleNamespace(question_type="PROGNOSIS", title="Sex differences in amyloidosis",
+                                population="amyloidosis", intervention_exposure_index_test="sex",
+                                comparator_reference="male")
+    result = link_corpus_candidate(candidate, report)
+    assert result["links"][0]["pmids"] == ["1", "2"]
+    assert result["priority_signal"] == 7
+    assert result["eligibility_confirmed"] is False
+    candidate.question_type = "EFFECTIVENESS"
+    assert not link_corpus_candidate(candidate, report)["links"]
