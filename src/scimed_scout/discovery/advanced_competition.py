@@ -153,7 +153,7 @@ def audit_candidate(candidate, clients, *, limit=15, check=None, resolver=None, 
             cutoff=_source_cutoff(group["variants"],resolver)
         review_leads.append({"record":row,"overlap_signal":signal,"search_cutoff":cutoff,
             "variants":[{"source":v["source"],"record_id":v["source_record_id"],"url":v["payload"]["url"]} for v in group["variants"]],
-            "identity_conflict":group["identifier_conflict"]})
+            "identity_conflict":group["identifier_conflict"],"source_records":group["variants"]})
     registry_leads=[{"record":r,"overlap_signal":_signal(candidate,r)} for r in registrations.values()]
     high=[r for r in review_leads if r["overlap_signal"]["risk"]=="HIGH_TITLE_SIGNAL"]
     registry_high=[r for r in registry_leads if r["overlap_signal"]["risk"]=="HIGH_TITLE_SIGNAL"]
@@ -184,6 +184,43 @@ def audit_candidate(candidate, clients, *, limit=15, check=None, resolver=None, 
         "scientific_coverage_complete":False,"scientific_novelty_confirmed":False,
         "update_qualified":False,"corrective_qualified":False,"qualification_granted":False}
 
+
+def retain_preflight_competitors(ledger,candidate,result):
+    """Persist positive competitor cues; never create definitive search logs.
+
+    Deep retrieval may use different query formulations or capped samples.
+    Retain known leads so a later empty search cannot erase a discovered
+    competitor. Preserve richer existing evidence rather than replacing it.
+    """
+    existing={(r["evidence_type"],r["source"],str(r["source_record_id"]))
+              for r in ledger.list_external_evidence(candidate.candidate_id)}
+    rows=[]
+    for lead in result.get("published_review_leads",[]):
+        rows.extend(("PUBLISHED_REVIEW","PUBLISHED_REVIEW",r) for r in lead.get("source_records",[lead["record"]]))
+    for lead in result.get("registration_or_protocol_leads",[]):
+        r=lead["record"]
+        # Protocol publications are competition candidates, not confirmed
+        # registry entries. Keep their actual evidence type unresolved.
+        kind="REGISTRATION" if r.get("evidence_type")=="REGISTRATION" else "OTHER"
+        rows.append((kind,"REGISTRATION" if kind=="REGISTRATION" else "PUBLISHED_REVIEW",r))
+    for r in result.get("unclassified_records",[]):
+        request="REGISTRATION" if _source_name(r["source"]) in REGISTRIES else "PUBLISHED_REVIEW"
+        rows.append(("OTHER",request,r))
+    retained=0
+    for kind,request,r in rows:
+        key=(kind,r["source"],str(r["source_record_id"]))
+        if key in existing or not r.get("title") or not key[2]:
+            continue
+        payload={**r["payload"],"purpose":"advanced competition positive lead",
+            "discovery_preflight_origin":VERSION,"discovery_preflight_only":True,
+            "originally_requested_evidence_type":request,"requested_evidence_type_history":[request],
+            "citation_classification":r.get("classification","UNCLASSIFIED")}
+        ledger.upsert_external_evidence(candidate.candidate_id,kind,key[2],
+            source=key[1],title=r["title"],payload=payload)
+        existing.add(key)
+        retained+=1
+    return retained
+
 class AdvancedCompetitionPreflight(FocusedEvidencePreflight):
     def __init__(self,pubmed,clients,*,max_competition_candidates=5,competition_limit=12,**kwargs):
         super().__init__(pubmed,**kwargs)
@@ -206,7 +243,9 @@ class AdvancedCompetitionPreflight(FocusedEvidencePreflight):
             candidate=by_id[item.candidate_id]
             result=audit_candidate(candidate,self.clients,limit=self.competition_limit,
                 check=cancellation_check,resolver=OpenAccessSearchDateResolver())
-            # Store preflight separately from deep evidence and source logs.
+            # Positive leads must survive subsequent capped searches. No
+            # definitive search-log entry is created by this preflight.
+            result["retained_competitor_records"]=retain_preflight_competitors(ledger,candidate,result)
             candidate.metadata={**(candidate.metadata or {}),"advanced_competition_preflight":result}
             ledger.upsert_candidate(candidate)
         return {**summary,"advanced_competition_candidates":len(chosen),

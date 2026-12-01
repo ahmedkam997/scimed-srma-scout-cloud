@@ -44,3 +44,27 @@ def test_year_is_not_cutoff_and_zero_not_originality():
     b=audit_candidate(candidate(),[Source(n,status=SourceStatus.SEARCHED_NEGATIVE) for n in ("PubMed","Europe PMC","PROSPERO","OSF")])
     assert b["routes"]==["ORIGINALITY_UNRESOLVED"] and b["priority_penalty"]==0
     assert not b["scientific_coverage_complete"]
+
+
+def test_preflight_competitor_cannot_disappear_from_final_inventory(tmp_path):
+    from scimed_scout.discovery.advanced_competition import retain_preflight_competitors
+    from scimed_scout.discovery.scientific_verification_v2 import snapshot
+    from scimed_scout.storage import SQLiteLedger,ProjectRecord
+    c=candidate()
+    title="Apical sparing in cardiac amyloidosis: systematic review and meta-analysis"
+    pub=SearchRecord("PubMed","123",title,"https://pubmed.ncbi.nlm.nih.gov/123/",2026,"10.1234/test")
+    alias=SearchRecord("Europe PMC","123",title,"https://europepmc.org/article/MED/123",2026,"10.1234/test",
+                       {"source":"MED","pmid":"123"})
+    protocol=SearchRecord("Europe PMC","124","Apical sparing in cardiac amyloidosis: systematic review protocol",
+                          "https://europepmc.org/article/MED/124",2026)
+    result=audit_candidate(c,[Source("PubMed",[pub]),Source("Europe PMC",[alias,protocol])])
+    ledger=SQLiteLedger(tmp_path/"ledger.db")
+    ledger.upsert_project(ProjectRecord(project_id=c.project_id,specialty="Cardiology"))
+    ledger.upsert_candidate(c)
+    assert retain_preflight_competitors(ledger,c,result)==3
+    assert retain_preflight_competitors(ledger,c,result)==0
+    assert ledger.list_search_log(c.candidate_id)==[]
+    p=snapshot(ledger,c)
+    assert len(p["competitor_index"])==2
+    assert {r["kind"] for r in p["competitor_index"]}=={"REVIEW","UNCLASSIFIED"}
+    assert any(len(r["source_variants"])==2 for r in p["competitor_index"])
