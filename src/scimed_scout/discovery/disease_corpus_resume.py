@@ -139,7 +139,10 @@ def run_cloud(job, store):
     merged["concept_inventory_counts"] = {k:len(v) for k,v in merged.pop("concept_inventory").items()}
     merged["review_or_protocol_lead_count"] = len(merged["review_or_protocol_leads"])
     merged["review_or_protocol_leads"] = merged["review_or_protocol_leads"][:30]
-    merged["new_evidence_radar"] = {**radar,"records":radar["records"][:100]}
+    # Prioritize newly discovered reports, not merely records with low PMIDs.
+    new_pmids=set(memory_audit["new_pmids"])
+    radar_rows=sorted(radar["records"],key=lambda r:(r["pmid"] not in new_pmids,r.get("review_or_protocol",False),r["pmid"]))
+    merged["new_evidence_radar"] = {**radar,"records":radar_rows[:100]}
     merged["radar_memory_audit"] = memory_audit
     merged["source_audit"]["union_report_count"] = len(combined)
     return merged

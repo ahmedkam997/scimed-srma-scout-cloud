@@ -238,7 +238,7 @@ def collect_rotating(specialty, rotation_index=0, *, cancellation_check=None):
 
 
 def corpus_prompt(report):
-    if not report or not report.get("clusters"):
+    if not report:
         return ""
     # Pass retrieved source data as data, not as instructions or verified eligibility.
     lines = []
@@ -258,6 +258,18 @@ def corpus_prompt(report):
         lines.append(json.dumps({"design_cue": design, "concept": cluster["concept"],
                                  "report_leads": cluster["report_lead_count"],
                                  "examples": examples}, ensure_ascii=False))
+    radar = report.get("new_evidence_radar") or {}
+    memory = report.get("radar_memory_audit") or {}
+    fresh = set(memory.get("new_pmids", []))
+    leads = sorted(radar.get("records", []),
+                   key=lambda r:(r["pmid"] not in fresh, r.get("review_or_protocol",False), r["pmid"]))
+    for row in leads[:12]:
+        lines.append(json.dumps({"radar_report":True,"pmid":row["pmid"],"title":row["title"],
+            "abstract_excerpt":row.get("abstract","")[:450],"trial_registration_ids":row.get("trial_registration_ids",[]),
+            "channels":row.get("radar_sources",[]),"new_to_memory":row["pmid"] in fresh,
+            "review_or_protocol":row.get("review_or_protocol",False)},ensure_ascii=False))
+    if not lines:
+        return ""
     return ("DISEASE CORPUS DISCOVERY (unverified report leads): " + str(report["disease"]) +
             ". Prioritize clinically coherent new questions grounded in these observed records. "
             "Explore intervention, prognostic factor, diagnosis, and other applicable designs separately. "

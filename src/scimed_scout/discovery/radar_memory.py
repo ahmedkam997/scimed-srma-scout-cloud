@@ -62,7 +62,7 @@ def plan(state, corpus, today, *, protocol_limit=8):
                 state["storage_limit_reached"]=True
                 break
             state["protocols"][n]={"last_attempt":None,"attempts":0,"status":"UNCHECKED"}
-    end=date.fromisoformat(state["covered_through"])
+    end=date.fromisoformat(state.get("scheduled_through",state["covered_through"]))
     if today>end:
         for f in FIELDS:
             if len(state["windows"][f])>=MAX_WINDOWS:
@@ -72,7 +72,10 @@ def plan(state, corpus, today, *, protocol_limit=8):
             state["windows"][f].insert(0,{"start":str(end-timedelta(days=6)),"end":str(today),"attempts":0})
         if not state["storage_limit_reached"]:
             state["covered_through"]=str(today)
-    chosen=sorted(state["protocols"],key=lambda n:(state["protocols"][n]["last_attempt"] or "",state["protocols"][n]["attempts"],n))[:protocol_limit]
+            state["scheduled_through"]=str(today)
+    eligible=[n for n,v in state["protocols"].items()
+              if not v["last_attempt"] or today-date.fromisoformat(v["last_attempt"]) >= timedelta(days=1 if v["status"]!="CHECKED" else 7)]
+    chosen=sorted(eligible,key=lambda n:(state["protocols"][n]["last_attempt"] or "",state["protocols"][n]["attempts"],n))[:protocol_limit]
     return {"date_windows":{f:state["windows"][f][0] for f in FIELDS if state["windows"][f]},
             "scheduled_protocol_ids":chosen,"retry_pmids":state["pending_pmids"][:60]}
 
@@ -94,12 +97,16 @@ def apply(state, result, planned, today, corpus):
         else:
             state["storage_limit_reached"]=True
     recovered={r["pmid"] for r in result["records"]}
-    pending=set(state["pending_pmids"])|set(result["unresolved_pmids"])
-    pending-=recovered
+    attempted=set(planned["retry_pmids"])
+    # Unattempted IDs first; failed retries move to the tail. No starvation
+    # when the first 60 permanently fail. A capped queue is visibly incomplete.
+    pending=list(dict.fromkeys([p for p in state["pending_pmids"] if p not in attempted]+
+        sorted(set(result["unresolved_pmids"])-set(state["pending_pmids"]))+
+        [p for p in state["pending_pmids"] if p in attempted]))
+    pending=[p for p in pending if p not in recovered]
     if len(pending)>MAX_PENDING_PMIDS:
         state["storage_limit_reached"]=True
-    # Don't silently advance coverage when a memory cap prevents persistence.
-    state["pending_pmids"]=sorted(pending)[:MAX_PENDING_PMIDS]
+    state["pending_pmids"]=pending[:MAX_PENDING_PMIDS]
     for row in result["registry_audit"]:
         n=row["nct"]
         if n in state["protocols"]:
@@ -134,6 +141,8 @@ def apply(state, result, planned, today, corpus):
             "protocols_tracked":len(state["protocols"]),"pending_pmids":len(state["pending_pmids"]),
             "pending_windows":{f:len(state["windows"][f]) for f in FIELDS},
             "unresolved_windows":{f:len(state["unresolved_windows"][f]) for f in FIELDS},
+            "scheduled_through":state.get("scheduled_through",state["covered_through"]),
+            "coverage_complete":False,
             "storage_limit_reached":state["storage_limit_reached"],"qualification_granted":False}
 
 def run(memory, disease, query, corpus, *, today=None, scanner=None, check=None):

@@ -37,3 +37,33 @@ def test_protocol_queue_fairness():
     m,_,a=run(m,"TAVI","TAVI",[],today=D,scanner=scanner)
     assert len(set(calls[0]+calls[1]))==12
     assert a["protocols_tracked"]==12
+
+
+def test_date_overlap_and_failed_retry_rotation():
+    from scimed_scout.discovery.radar_memory import new_disease, plan, apply
+    from datetime import timedelta
+    state=new_disease("TAVI",D)
+    state["pending_pmids"]=[str(i) for i in range(1,81)]
+    planned=plan(state,[],D)
+    assert planned["retry_pmids"]==[str(i) for i in range(1,61)]
+    result={"records":[],"unresolved_pmids":planned["retry_pmids"],"registry_audit":[],
+            "searches":[{"channel":"RECENT_"+f.upper(),"status":"SEARCHED_NEGATIVE","reported":0,"retrieved":0} for f in planned["date_windows"]]}
+    apply(state,result,planned,D,[])
+    assert state["pending_pmids"][:20]==[str(i) for i in range(61,81)]
+    tomorrow=D+timedelta(days=1)
+    next_plan=plan(state,[],tomorrow)
+    assert next_plan["date_windows"]["dp"]["end"]==str(tomorrow)
+    assert next_plan["date_windows"]["dp"]["start"]==str(D-timedelta(days=6))
+
+def test_protocol_checked_not_repeated_same_day():
+    from scimed_scout.discovery.radar_memory import new_disease, plan
+    state=new_disease("TAVI",D)
+    state["protocols"]={"NCT00000001":{"last_attempt":str(D),"attempts":1,"status":"CHECKED"}}
+    assert plan(state,[],D)["scheduled_protocol_ids"]==[]
+
+def test_radar_only_report_reaches_prompt():
+    from scimed_scout.discovery.disease_corpus import corpus_prompt
+    report={"disease":"TAVI","clusters":[],"new_evidence_radar":{"records":[record("123")]},
+            "radar_memory_audit":{"new_pmids":["123"]}}
+    assert '"pmid": "123"' in corpus_prompt(report)
+    assert '"new_to_memory": true' in corpus_prompt(report)
