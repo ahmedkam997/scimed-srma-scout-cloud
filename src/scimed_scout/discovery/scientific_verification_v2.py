@@ -59,7 +59,7 @@ def snapshot(ledger,candidate):
         "clinical_scope_evidence": {}, "search_scope_adjudication": {},
         "studies": [], "outcomes": [], "excluded_reports": [], "competitor_decisions": [],
         "synthesis": {}, "judgments": {}, "judgment_evidence": {},
-        "mcda_ratings": {}, "pdf_archive": []}
+        "mcda_ratings": {}, "pdf_archive": [], "update_or_correction_audits": []}
     return packet
 
 def signature(payload,reviewer,key):

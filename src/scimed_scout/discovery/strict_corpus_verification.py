@@ -1,7 +1,8 @@
 """Strict corpus First Choice: signed source-linked evidence + verified PDF archive.
 
 The original V2 RCT update/correction verifier is not weakened or replaced.
-This experimental verifier supports genuinely novel questions only. A human
+This experimental verifier supports novel questions and a narrow pairwise RCT
+update/correction subgate. Other update/correction designs fail closed. A human
 approval is not software proof of clinical truth. The archive verifier checks
 bytes, location and digest, not whether a PDF's scientific assertions are true.
 """
@@ -77,8 +78,9 @@ def evaluate(packet, bundle, keys, coverage, policy, *, archive_verify=None):
         if (data.get("project_id") != binding["project_id"] or data.get("candidate_id") != packet["candidate_id"]
                 or data.get("snapshot_sha256") != binding["snapshot_sha256"] or data.get("question_type") != q):
             raise ValueError("submission does not bind to current evidence and design")
-        if data.get("route") != "NOVEL":
-            fail("Corpus verifier supports only novel questions; update/correction requires its own independent validated route")
+        route=data.get("route")
+        if route not in {"NOVEL","UPDATE","CORRECTIVE"}:
+            fail("Unknown scientific qualification route")
         if not coverage.complete or binding.get("legacy_evidence_collision_risk"):
             fail("Source coverage or evidence identity unresolved")
         search = data.get("search_scope_adjudication") or {}
@@ -129,7 +131,12 @@ def evaluate(packet, bundle, keys, coverage, policy, *, archive_verify=None):
         for row in data["competitor_decisions"]:
             rid = row.get("record_id")
             record = competitors.get(rid)
-            if (not record or rid in seen or row.get("decision") != "NON_OVERLAP" or
+            allowed={"NON_OVERLAP"}
+            if route=="UPDATE" and record and record.get("kind")=="REVIEW":
+                allowed.add("UPDATE_REQUIRED")
+            if route=="CORRECTIVE" and record and record.get("kind")=="REVIEW":
+                allowed.add("CORRECTION_REQUIRED")
+            if (not record or rid in seen or row.get("decision") not in allowed or
                 not nonempty(row.get("reason")) or row.get("scope_verified") is not True or
                 not any(source_linked(row.get("evidence"), variant) for variant in [record, *record.get("source_variants", [])])):
                 fail("Material competitor or unverified competition decision")
@@ -139,6 +146,13 @@ def evaluate(packet, bundle, keys, coverage, policy, *, archive_verify=None):
             fail("Published and registered competitors not fully adjudicated")
         design = assess_design(q, data["studies"], data["outcomes"], data.get("synthesis") or {})
         blockers.extend(design["blockers"])
+        route_audit={"blockers":[],"audits":[]}
+        if route in {"UPDATE","CORRECTIVE"}:
+            from .strict_update_readiness import check
+            route_audit=check(data,primary,competitors,reviewers)
+            blockers.extend(route_audit["blockers"])
+        elif data.get("update_or_correction_audits"):
+            fail("Novel route must not contain update/correction audits")
         judgments = data.get("judgments") or {}
         refs = data.get("judgment_evidence") or {}
         flags = ("design_framework_defined", "meaningful_synthesis_plausible", "question_framework_coherent")
@@ -195,7 +209,8 @@ def evaluate(packet, bundle, keys, coverage, policy, *, archive_verify=None):
                 "confirmed_independent_study_count": design.get("valid_study_rows", 0),
                 "families_with_extractable_outcomes": design.get("extractable_family_rows", 0),
                 "verified_pdf_count": len(archived), "reviewers": reviewers, "design": design,
-                "balanced_mcda": assessment["assessment"], "human_review_attested": True,
+                "balanced_mcda": assessment["assessment"], "route":route,
+                "update_or_correction_audits":route_audit["audits"], "human_review_attested": True,
                 "scientific_truth_verified_by_software": False}
     except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as exc:
         return {"version": VERSION, "qualification_granted": False,
