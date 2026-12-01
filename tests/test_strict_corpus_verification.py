@@ -86,3 +86,91 @@ def test_drive_pdf_bytes_and_folder():
     assert not verify({**row,"sha256":"0"*64})
     meta["mimeType"]="text/html"
     assert not verify(row)
+
+
+def route_fixture(route="UPDATE"):
+    from scimed_scout.discovery.strict_update_readiness import pool
+    packet,data,_,_=fixture()
+    data["question_type"]=packet["verification_v2"]["question_type"]="EFFECTIVENESS"
+    data["route"]=route
+    coverage=VerificationCoverage({k:SourceStatus.SEARCHED_POSITIVE for k in
+        ("PubMed","Europe PMC","PROSPERO","OSF Registries","ClinicalTrials.gov")},())
+    policy=policy_for_question_type("EFFECTIVENESS")
+    e=data["clinical_scope_evidence"]
+    fields={"outcome":"death","definition":"all cause","timepoint":"1 year","measure":"LOG_HR","contrast":"A vs B"}
+    for i,s in enumerate(data["studies"]):
+        s.update(design="RCT",randomization_confirmed=True,first_report_date="2025-02-01",
+                 first_report_date_evidence={**s["eligibility_evidence"],"excerpt":"First publication 2025-02-01"})
+        data["outcomes"][i].update(fields,effect=0.0 if i<3 else 0.8)
+    data["synthesis"]={**fields,"compatibility_evidence":e,"method_evidence":e,
+        "model":"COMMON_EFFECT_INVERSE_VARIANCE","parallel_individual_randomization":True,
+        "common_effect_justification":e}
+    rid="REVIEW:PubMed:100"
+    re={"url":"https://pubmed.ncbi.nlm.nih.gov/100/","locator":"Methods/Table 2","excerpt":"Searched through 2024-12-31"}
+    packet["competitor_index"]=[{"id":rid,"kind":"REVIEW","pmid":["100"],"doi":[],"url":re["url"]}]
+    baseline_ids=["1","2","3"] if route=="UPDATE" else [str(i) for i in range(1,8)]
+    data["competitor_decisions"]=[{"record_id":rid,"decision":"UPDATE_REQUIRED" if route=="UPDATE" else "CORRECTION_REQUIRED",
+        "scope_verified":True,"full_text_checked":True,"reason":"synthetic fixture only",
+        "evidence":re,"last_search_date":"2024-12-31","included_study_ids":baseline_ids,"reviewers":["a","b"]}]
+    a={"record_id":rid,"reviewers":["a","b"],"baseline_inventory_complete":True,"inclusion_crosswalk_verified":True,
+        "baseline_evidence":re,"inclusion_list_evidence":re,"search_cutoff_evidence":re,
+        "clinical_threshold_evidence":e,"impact_evidence":e,"baseline_model":"COMMON_EFFECT_INVERSE_VARIANCE",
+        "synthesis_group":fields,"minimum_important_effect_change":0.2}
+    if route=="CORRECTIVE":
+        original=[{**o,"effect":0.0,"evidence":re} for o in data["outcomes"]]
+        a.update(correction_type="INCORRECT_EFFECT_OR_VARIANCE_EXTRACTION",original_analysis_rows=original,
+                 verified_flaw_evidence=e,correction_method_evidence=e)
+    else:
+        original=[o for o in data["outcomes"] if o["study_id"] in baseline_ids]
+    old=pool(original)
+    a["published_common_effect"]={"effect":old["effect"],"se":old["se"],"evidence":re}
+    data["update_or_correction_audits"]=[a]
+    return packet,data,coverage,policy
+
+def verify_route(packet,data,coverage,policy):
+    return evaluate(packet,sign(data),KEYS,coverage,policy,archive_verify=lambda row: True)
+
+def test_strict_update_and_correction_keep_all_gates():
+    for route in ("UPDATE","CORRECTIVE"):
+        p,d,c,policy=route_fixture(route)
+        result=verify_route(p,d,c,policy)
+        assert result["qualification_granted"],result["blockers"]
+        assert len(result["gate_result"]["gates"])==15
+        assert result["balanced_mcda"]["publication_oriented_score"]==80
+        assert result["confirmed_independent_study_count"]==7
+        assert result["families_with_extractable_outcomes"]==7
+        assert result["verified_pdf_count"]==7
+        assert len(result["update_or_correction_audits"])==1
+        a=result["update_or_correction_audits"][0]
+        assert a["absolute_effect_change"]>0.4
+        assert len(a["new_study_ids"] if route=="UPDATE" else a["corrected_study_ids"])==4
+        assert not evaluate(p,sign(d),KEYS,c,policy)["qualification_granted"]
+
+def test_update_requires_chronology_baseline_impact_and_full_competition():
+    p,d,c,policy=route_fixture()
+    for mutation in ("old_report","unlinked_cutoff","publication_date_only","wrong_baseline",
+                     "no_impact","unresolved_registration","unsupported_model","unverified_inclusion",
+                     "novelty_below_4","unsupported_design","no_route_audit","overlapping_novel"):
+        a,b=deepcopy(p),deepcopy(d)
+        audit=b["update_or_correction_audits"][0]
+        if mutation=="old_report":b["studies"][-1]["first_report_date"]="2024-01-01"
+        if mutation=="unlinked_cutoff":audit["search_cutoff_evidence"]["url"]="https://example.org/other"
+        if mutation=="publication_date_only":audit["search_cutoff_evidence"]["excerpt"]="Published 2024-12-31"
+        if mutation=="wrong_baseline":audit["published_common_effect"]["effect"]=1.0
+        if mutation=="no_impact":audit["minimum_important_effect_change"]=2.0
+        if mutation=="unresolved_registration":
+            a["competitor_index"].append({"id":"reg","kind":"REGISTRATION","url":"https://example.org/registration","pmid":[],"doi":[]})
+        if mutation=="unsupported_model":b["synthesis"]["model"]="RANDOM_EFFECTS"
+        if mutation=="unverified_inclusion":audit["baseline_inventory_complete"]=False
+        if mutation=="novelty_below_4":b["mcda_ratings"]["research_gap_novelty"]["rating"]=3
+        if mutation=="unsupported_design":a["verification_v2"]["question_type"]=b["question_type"]="NETWORK_META_ANALYSIS"
+        if mutation=="no_route_audit":b["update_or_correction_audits"]=[]
+        if mutation=="overlapping_novel":b["route"]="NOVEL"
+        result=verify_route(a,b,c,policy)
+        assert not result["qualification_granted"],mutation
+
+def test_corrective_requires_same_study_set_and_real_discrepancy():
+    p,d,c,policy=route_fixture("CORRECTIVE")
+    a=d["update_or_correction_audits"][0]
+    a["original_analysis_rows"]=[{**r,"evidence":a["baseline_evidence"]} for r in d["outcomes"]]
+    assert not verify_route(p,d,c,policy)["qualification_granted"]

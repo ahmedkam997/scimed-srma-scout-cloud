@@ -8,6 +8,7 @@ Mechanical reproduction is not independent confirmation of scientific truth.
 """
 from datetime import date
 import math
+import re
 from .adjudication import evidence, nonempty
 from .scientific_verification_v2 import source_linked
 from .review_opportunity import date_bounds
@@ -79,7 +80,8 @@ def check(data,primary,competitors,reviewers):
             cutoff=date_bounds(raw)
             cutoff_e=a.get("search_cutoff_evidence")
             if (not cutoff or cutoff[1]>date.today() or not linked(cutoff_e,record) or
-                str(raw).casefold() not in cutoff_e["excerpt"].casefold()):
+                str(raw).casefold() not in cutoff_e["excerpt"].casefold() or
+                not re.search(r"\bsearch(?:ed|es|ing)?\b",cutoff_e["excerpt"],re.I)):
                 fail("Actual source-linked search cutoff unresolved: "+rid);continue
             ids=d.get("included_study_ids")
             if (not isinstance(ids,list) or len(ids)<2 or len(set(ids))!=len(ids) or not set(ids)<=set(studies)):
@@ -94,6 +96,8 @@ def check(data,primary,competitors,reviewers):
                     fail("No additional independent study in selected synthesis: "+rid);continue
                 if any(not (b:=date_bounds(studies[o["study_id"]].get("first_report_date"))) or
                     b[0]<=cutoff[1] or b[1]>date.today() or
+                    not evidence(studies[o["study_id"]].get("first_report_date_evidence")) or
+                    str(studies[o["study_id"]].get("first_report_date")).casefold() not in studies[o["study_id"]]["first_report_date_evidence"]["excerpt"].casefold() or
                     not any(source_linked(studies[o["study_id"]].get("first_report_date_evidence"),primary[p])
                         for p in studies[o["study_id"]]["report_ids"] if p in primary)
                     for o in added):
